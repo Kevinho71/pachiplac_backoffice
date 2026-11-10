@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import type { LoginInput } from '@pachiplac/shared'
 
@@ -7,6 +7,20 @@ import type { LoginResponse, Sesion, Sucursal } from './tipos'
 
 export const sesionKey = ['sesion'] as const
 export const sucursalesKey = ['sucursales'] as const
+
+/** Claves que no dependen de la sucursal activa (sobreviven al cambio de tenant). */
+const clavesGlobales: ReadonlySet<unknown> = new Set([sesionKey[0], sucursalesKey[0]])
+
+/**
+ * Descarta los datos cacheados de la sucursal anterior. No se usa
+ * `queryClient.clear()`: destruiría también la query de sesión que observa
+ * `RutaProtegida`, que quedaría con datos viejos y sin volver a suscribirse.
+ */
+function descartarDatosDeSucursal(queryClient: QueryClient): void {
+  queryClient.removeQueries({
+    predicate: (query) => !clavesGlobales.has(query.queryKey[0]),
+  })
+}
 
 /** Sesión actual; `null` si no hay cookie válida (401). */
 export function useSesion() {
@@ -43,8 +57,12 @@ export function useLogin() {
         method: 'POST',
         body: JSON.stringify(input),
       }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: sesionKey })
+    onSuccess: (data) => {
+      // El login siempre emite el token sin sucursal activa. Se siembra la
+      // sesión en caché para que `RutaProtegida` no rebote a /login mientras
+      // confirma contra el backend.
+      queryClient.setQueryData<Sesion>(sesionKey, { usuario: data.usuario, sucursalId: null })
+      descartarDatosDeSucursal(queryClient)
       void queryClient.invalidateQueries({ queryKey: sucursalesKey })
     },
   })
@@ -58,10 +76,14 @@ export function useActivarSucursal() {
         method: 'POST',
         body: JSON.stringify({ sucursalId }),
       }),
-    onSuccess: () => {
-      // Cambia el tenant: se descarta todo lo cacheado y se vuelve a pedir.
-      queryClient.clear()
-      void queryClient.invalidateQueries()
+    onSuccess: ({ sucursalId }) => {
+      // Refleja la nueva sucursal en la sesión cacheada: `RutaProtegida`
+      // reacciona al instante y deja de mostrar el selector.
+      queryClient.setQueryData<Sesion | null>(sesionKey, (sesion) =>
+        sesion ? { ...sesion, sucursalId } : sesion,
+      )
+      descartarDatosDeSucursal(queryClient)
+      void queryClient.invalidateQueries({ queryKey: sesionKey })
     },
   })
 }
@@ -71,8 +93,12 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => api<{ ok: true }>('/auth/logout', { method: 'POST' }),
     onSuccess: () => {
-      queryClient.clear()
-      void queryClient.invalidateQueries({ queryKey: sesionKey })
+      // La cookie ya se borró en el backend: se marca la sesión como nula para
+      // que `RutaProtegida` redirija a /login, y se descarta el resto.
+      queryClient.setQueryData<Sesion | null>(sesionKey, null)
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== sesionKey[0],
+      })
     },
   })
 }
