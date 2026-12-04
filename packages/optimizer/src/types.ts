@@ -49,8 +49,6 @@ export interface OpcionesOptimizacion {
   refilado_mm: number
   modoCorte: ModoCorte
   primerCorte: PrimerCorte
-  /** Presupuesto de búsqueda, ms. */
-  tiempoMaxMs: number
   /** Semilla para que la búsqueda aleatoria sea reproducible. */
   semilla?: number
 }

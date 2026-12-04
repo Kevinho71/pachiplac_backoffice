@@ -122,7 +122,6 @@ function empaquetarVertical(
       const tipo = elegirTipoParaTira(tira.ancho, altoInflado - opts.kerf, tipos)
       if (!tipo) return null
       actual = crearPlan(tipo, opts.kerf)
-      actual.libres = []
       planes.push(actual)
       cursor = 0
     }
@@ -142,19 +141,7 @@ function empaquetarVertical(
       y += item.h + opts.kerf
     }
 
-    const alturaTotal = plan.tipo.usable.h + opts.kerf
-    if (alturaTotal - y > EPS) {
-      plan.libres.push({ x: cursor, y, w: anchoInflado, h: alturaTotal - y })
-    }
     cursor += anchoInflado
-  }
-
-  for (const plan of planes) {
-    const anchoTotal = plan.tipo.usable.w + opts.kerf
-    const usado = plan.colocaciones.reduce((max, c) => Math.max(max, c.x + c.w + opts.kerf), 0)
-    if (anchoTotal - usado > EPS) {
-      plan.libres.push({ x: usado, y: 0, w: anchoTotal - usado, h: plan.tipo.usable.h + opts.kerf })
-    }
   }
 
   return planes
@@ -187,7 +174,15 @@ export function empaquetarDosEtapas(
   opts: OpcionesResueltas,
   orientacion: 'VERTICAL' | 'HORIZONTAL',
 ): Plan[] | null {
-  if (orientacion === 'VERTICAL') return empaquetarVertical(instancias, tipos, opts)
+  if (orientacion === 'VERTICAL') {
+    const verticales = empaquetarVertical(instancias, tipos, opts)
+    return (
+      verticales?.map((plan) => ({
+        ...plan,
+        preferencia: { orientacion: 'V' as const, soloPrimero: false },
+      })) ?? null
+    )
+  }
 
   const originales = new Map(instancias.map((i) => [i.key, i]))
   const transpuestas = instancias.map(trasponerInstancia)
@@ -206,7 +201,8 @@ export function empaquetarDosEtapas(
       h: c.w,
       rotada: c.rotada,
     })),
-    libres: plan.libres.map((r) => ({ x: r.y, y: r.x, w: r.h, h: r.w })),
+    libres: [],
+    preferencia: { orientacion: 'H' as const, soloPrimero: false },
   }))
 }
 

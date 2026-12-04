@@ -14,7 +14,6 @@ const resultado = optimizar(trabajo.piezas, trabajo.hojas, {
   refilado_mm: 5,
   modoCorte: 'GUILLOTINA_LIBRE',
   primerCorte: 'AUTO',
-  tiempoMaxMs: 1500,
 })
 
 console.log(`\n${trabajo.nombre} — ${trabajo.material}`)

@@ -24,7 +24,6 @@ export interface OpcionesEditor {
   refiladoMm: number
   modoCorte: ModoCorte
   primerCorte: PrimerCorte
-  tiempoMaxMs: number
   semilla: number
 }
 

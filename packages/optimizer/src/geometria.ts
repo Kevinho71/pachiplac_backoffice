@@ -10,14 +10,6 @@ export interface Dimensiones {
   h: number
 }
 
-export function area(r: Dimensiones): number {
-  return r.w * r.h
-}
-
-export function areaRect(r: Rect): number {
-  return r.w * r.h
-}
-
 export function seSolapan(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }

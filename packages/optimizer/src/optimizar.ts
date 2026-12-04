@@ -1,30 +1,29 @@
 import { calcularMetrosCinta, redondear } from '@pachiplac/shared'
 import { barajar, crearRng } from './geometria'
-import { resolverTipos, type TipoResuelto, cabeEn } from './hojas'
+import { resolverTipos, type TipoResuelto } from './hojas'
 import { cabeEnAlgunaHoja, empaquetarDosEtapas } from './dos-etapas'
 import {
   areaPieza,
   expandirPiezas,
   ladoMayor,
   ladoMenor,
-  orientaciones,
   type Instancia,
 } from './piezas'
 import {
-  areaRetazoMayor,
   empaquetarLibre,
   piezaColocada,
   type Plan,
   type VarianteLibre,
 } from './packing'
 import { resolverOpciones } from './opciones'
-import { generarCortes } from './cortes'
+import { planificarCortes } from './cortes'
 import type {
   HojaDisponible,
   HojaResultado,
   OpcionesOptimizacion,
   PiezaEntrada,
   ResultadoOptimizacion,
+  Retazo,
 } from './types'
 
 const VARIANTES_LIBRE: VarianteLibre[] = [
@@ -126,14 +125,16 @@ function construirIntentos(
   return intentos
 }
 
-function retazoMayorDe(plan: Plan, kerf: number): { w: number; h: number } {
-  let mejor = { w: 0, h: 0 }
-  for (const rect of plan.libres) {
-    const w = Math.max(0, rect.w - kerf)
-    const h = Math.max(0, rect.h - kerf)
-    if (w * h > mejor.w * mejor.h) mejor = { w, h }
-  }
-  return mejor
+const area = (retazo: Retazo): number => retazo.w * retazo.h
+
+function cortesDe(plan: Plan, kerf: number) {
+  const piezas = plan.colocaciones.map(piezaColocada)
+  const { cortes, retazos } = planificarCortes(piezas, plan.tipo.usable, kerf, plan.preferencia)
+  const retazoMayor = retazos.reduce((mayor, r) => (area(r) > area(mayor) ? r : mayor), {
+    w: 0,
+    h: 0,
+  })
+  return { piezas, cortes, retazoMayor }
 }
 
 function empaquetarUnaHoja(
@@ -143,27 +144,28 @@ function empaquetarUnaHoja(
 ): Plan | null {
   const ordenes = [ordenar('area', instancias), ordenar('ladoMayor', instancias)]
   let mejor: Plan | null = null
+  let mejorRetazo = -1
 
   const probar = (planes: Plan[] | null): void => {
     const plan = planes?.[0]
     if (!plan || planes?.length !== 1) return
     if (plan.colocaciones.length !== instancias.length) return
-    if (!mejor || areaRetazoMayor([plan], opts.kerf) > areaRetazoMayor([mejor], opts.kerf)) {
+    const retazo = area(cortesDe(plan, opts.kerf).retazoMayor)
+    if (retazo > mejorRetazo) {
       mejor = plan
+      mejorRetazo = retazo
     }
   }
 
   if (opts.modoCorte === 'GUILLOTINA_LIBRE') {
     for (const orden of ordenes) {
-      for (const variante of VARIANTES_LIBRE) {
-        if (mejor) break
+      for (const variante of variantesLibre(opts.primerCorte)) {
         probar(empaquetarLibre(orden, [tipo], opts, variante))
       }
     }
   } else {
     for (const orden of ordenes) {
       for (const orientacion of orientacionesDosEtapas(opts.primerCorte)) {
-        if (mejor) break
         probar(empaquetarDosEtapas(orden, [tipo], opts, orientacion))
       }
     }
@@ -188,9 +190,15 @@ function bajarAMedia(
     if (plan.tipo.tipo !== 'ENTERA') return plan
     const instancias = plan.colocaciones.map((c) => c.inst)
     let mejor: Plan | null = null
+    let mejorRetazo = -1
     for (const media of medias) {
       const candidato = empaquetarUnaHoja(instancias, media, opts)
-      if (candidato) mejor = candidato
+      if (!candidato) continue
+      const retazo = area(cortesDe(candidato, opts.kerf).retazoMayor)
+      if (retazo > mejorRetazo) {
+        mejor = candidato
+        mejorRetazo = retazo
+      }
     }
     return mejor ?? plan
   })
@@ -206,10 +214,11 @@ interface Candidato {
 function evaluar(planes: readonly Plan[], opts: ReturnType<typeof resolverOpciones>): Candidato {
   const hojas: HojaResultado[] = []
   let totalCortes = 0
+  let retazoArea = 0
 
   for (const plan of planes) {
-    const piezas = plan.colocaciones.map(piezaColocada)
-    const cortes = generarCortes(piezas, plan.tipo.usable, opts.kerf)
+    const { piezas, cortes, retazoMayor } = cortesDe(plan, opts.kerf)
+    retazoArea = Math.max(retazoArea, area(retazoMayor))
     totalCortes += cortes.length
     const areaPiezas = piezas.reduce((total, p) => total + p.w * p.h, 0)
     const areaUtil = plan.tipo.usable.w * plan.tipo.usable.h
@@ -220,14 +229,14 @@ function evaluar(planes: readonly Plan[], opts: ReturnType<typeof resolverOpcion
       piezas,
       cortes,
       aprovechamiento: redondear(areaPiezas / areaUtil, 4),
-      retazoMayor: retazoMayorDe(plan, opts.kerf),
+      retazoMayor,
     })
   }
 
   return {
     hojas,
     totalMedias: planes.reduce((total, plan) => total + plan.tipo.costoMedias, 0),
-    retazoArea: areaRetazoMayor(planes, opts.kerf),
+    retazoArea,
     totalCortes,
   }
 }
@@ -269,14 +278,10 @@ export function optimizar(
     return { hojas: [], totalMedias: 0, metrosCinta, noCaben: [...noCaben] }
   }
 
-  const inicio = Date.now()
   let mejor: Candidato | null = null
-  let intentos = 0
 
+  // La lista de intentos es fija: la misma semilla da siempre el mismo resultado.
   for (const intento of construirIntentos(aptas, tipos, opts)) {
-    if (intentos > 0 && Date.now() - inicio > opts.tiempoMaxMs) break
-    intentos++
-
     const planes = intento()
     if (!planes || planes.length === 0) continue
 
@@ -291,5 +296,3 @@ export function optimizar(
 
   return { hojas: mejor.hojas, totalMedias: mejor.totalMedias, metrosCinta, noCaben: [...noCaben] }
 }
-
-export { orientaciones, cabeEn }

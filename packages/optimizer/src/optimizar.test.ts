@@ -8,7 +8,6 @@ const MELAMINA: HojaDisponible[] = [{ tipo: 'ENTERA', largo: 2750, ancho: 1830, 
 const OPCIONES_BASE = {
   kerf: 4,
   refilado_mm: 5,
-  tiempoMaxMs: 250,
   semilla: 42,
 } as const
 
@@ -110,7 +109,6 @@ describe('optimizar: reglas puntuales', () => {
       {
         kerf: 4,
         refilado_mm: 0,
-        tiempoMaxMs: 100,
       },
     )
 

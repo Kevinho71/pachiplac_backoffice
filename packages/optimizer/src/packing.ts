@@ -3,6 +3,7 @@ import { type Rect } from './geometria'
 import { orientaciones, type Instancia, type Orientacion } from './piezas'
 import type { OpcionesResueltas } from './opciones'
 import { cabeEn, type TipoResuelto } from './hojas'
+import type { Preferencia } from './cortes'
 import type { Bordes } from './types'
 
 export interface Colocacion {
@@ -19,6 +20,8 @@ export interface Plan {
   colocaciones: Colocacion[]
   /** Huecos libres en coordenadas infladas (incluyen el kerf). */
   libres: Rect[]
+  /** Orientación que debe seguir la secuencia de cortes de esta hoja. */
+  preferencia?: Preferencia
 }
 
 export type PoliticaSplit = 'VERTICAL_PRIMERO' | 'HORIZONTAL_PRIMERO'
@@ -211,23 +214,15 @@ export function empaquetarLibre(
     if (!orient) return null
 
     const plan = crearPlan(tipo, opts.kerf)
+    if (opts.primerCorte !== 'AUTO') {
+      plan.preferencia = {
+        orientacion: opts.primerCorte === 'VERTICAL' ? 'V' : 'H',
+        soloPrimero: true,
+      }
+    }
     planes.push(plan)
     ocuparHueco({ plan, rect: plan.libres[0], orient }, inst, opts, variante.politica)
   }
 
   return planes
-}
-
-export function costoMedias(planes: readonly Plan[]): number {
-  return planes.reduce((total, plan) => total + plan.tipo.costoMedias, 0)
-}
-
-export function areaRetazoMayor(planes: readonly Plan[], kerf: number): number {
-  let mayor = 0
-  for (const plan of planes) {
-    for (const rect of plan.libres) {
-      mayor = Math.max(mayor, Math.max(0, rect.w - kerf) * Math.max(0, rect.h - kerf))
-    }
-  }
-  return mayor
 }

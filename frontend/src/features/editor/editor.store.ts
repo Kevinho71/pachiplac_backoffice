@@ -31,7 +31,6 @@ const OPCIONES_INICIALES: OpcionesEditor = {
   refiladoMm: 5,
   modoCorte: 'GUILLOTINA_LIBRE',
   primerCorte: 'AUTO',
-  tiempoMaxMs: 1200,
   semilla: 20260101,
 }
 
@@ -233,7 +232,6 @@ export const useEditor = create<EditorState>()((set, get) => ({
           refilado_mm: opciones.refiladoMm,
           modoCorte: opciones.modoCorte,
           primerCorte: opciones.primerCorte,
-          tiempoMaxMs: opciones.tiempoMaxMs,
           semilla: opciones.semilla,
         },
       )
