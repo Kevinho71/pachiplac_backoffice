@@ -12,31 +12,15 @@ import {
   type MetrosCinta,
 } from '@pachiplac/shared'
 
-/** Normaliza un nombre para comparar sin acentos ni mayúsculas. */
-function normalizarNombre(nombre: string): string {
-  return nombre
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim()
-}
-
-/**
- * El catálogo modela la cinta como dos productos sembrados por sucursal:
- * "Cinta de canto colocada" y "Cinta de canto suelta". No hay una columna que
- * los distinga, así que la convención es el nombre (sección 5.1).
- */
-export function esCintaColocada(nombre: string): boolean {
-  return normalizarNombre(nombre).includes('colocad')
-}
-
 /** Subtotal de un ítem: `cantidad × precio_unitario`, redondeado a 2 decimales. */
 export function subtotalItem(cantidad: Dinero, precioUnitario: Dinero): Dinero {
   return dinero(aDecimal(cantidad).times(precioUnitario))
 }
 
 /** Suma exacta de los subtotales de una venta. */
-export function totalDeItems(items: ReadonlyArray<{ cantidad: Dinero; precio_unitario: Dinero }>): Dinero {
+export function totalDeItems(
+  items: ReadonlyArray<{ cantidad: Dinero; precio_unitario: Dinero }>,
+): Dinero {
   return sumar(...items.map((item) => subtotalItem(item.cantidad, item.precio_unitario)))
 }
 
@@ -87,7 +71,10 @@ export function saldoTrasAbono(saldo: Dinero, abono: Dinero): Dinero | null {
  * de ítems). Puede ser negativo (descuento) o positivo (recargo); se conserva
  * al recalcular el esquema.
  */
-export function ajusteDeVenta(montoTotal: Dinero, items: ReadonlyArray<{ cantidad: Dinero; precio_unitario: Dinero }>): Dinero {
+export function ajusteDeVenta(
+  montoTotal: Dinero,
+  items: ReadonlyArray<{ cantidad: Dinero; precio_unitario: Dinero }>,
+): Dinero {
   return restar(montoTotal, totalDeItems(items))
 }
 

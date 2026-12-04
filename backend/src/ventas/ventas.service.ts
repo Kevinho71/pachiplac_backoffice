@@ -1,15 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 
-import {
-  aDecimal,
-  comparar,
-  dinero,
-  esquemaCorteSchema,
-  type Dinero,
-  type EsquemaCorte,
-  type UnidadVenta,
-  type CategoriaProducto,
-} from '@pachiplac/shared'
+import { aDecimal, comparar, dinero, type Dinero } from '@pachiplac/shared'
 
 import { Prisma } from '../generated/prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
@@ -24,57 +15,54 @@ import {
   autorizaCorte,
   calcularCintaDeEsquema,
   ajusteDeVenta,
-  esCintaColocada,
   esquemaCanonico,
   montoConAjuste,
   saldoTrasAbono,
   totalDeItems,
-  totalMediasDeSeccion,
 } from './ventas.helpers'
+import { exigirEsquemaValido, mediasPorProducto } from './ventas.esquema'
+import {
+  aDetalle,
+  aDinero,
+  aResumen,
+  esquemaDe,
+  type ProductoVenta,
+  type VentaCruda,
+  type VentaItemCrudo,
+} from './ventas.mapper'
+import { preciosVigentes } from './ventas.precios'
 import type {
-  ClienteVenta,
   DocumentoImpresion,
   SucursalImpresion,
   VentaDetalle,
-  VentaItemDetalle,
   VentaResumen,
 } from './ventas.types'
 
-interface ProductoVenta {
-  id: number
-  nombre: string
-  categoria: CategoriaProducto
-  unidadVenta: UnidadVenta
-}
+const CON_PRODUCTO = {
+  cliente: { select: { id: true, nombre: true, telefono: true } },
+  items: {
+    include: {
+      producto: {
+        select: {
+          id: true,
+          nombre: true,
+          categoria: true,
+          unidadVenta: true,
+          esCintaColocada: true,
+        },
+      },
+    },
+  },
+} as const
 
-interface VentaItemCrudo {
-  id: number
-  productoId: number
-  cantidad: { toFixed(decimales: number): string }
-  precioUnitario: { toFixed(decimales: number): string }
-  producto: ProductoVenta
-}
+const DATOS_PRODUCTO = CON_PRODUCTO.items.include.producto.select
 
-/** Convierte un `Decimal` de Prisma (o similar) al `Dinero` string del contrato. */
-function aDinero(valor: { toFixed(decimales: number): string }): Dinero {
-  return dinero(valor.toFixed(2))
-}
+const SIN_CINTA_COLOCADA =
+  'La sucursal no tiene el producto de cinta colocada para cobrar la cinta del esquema'
 
-interface VentaCruda {
-  ordenVenta: number
-  sucursalId: number
-  numero: number
-  clienteId: number | null
-  fecha: Date
-  montoTotal: { toFixed(decimales: number): string }
-  saldo: { toFixed(decimales: number): string }
-  metodoPago: string
-  esFactura: boolean
-  nroFactura: string | null
-  entregado: boolean
-  esquema: unknown
-  cliente: { id: number; nombre: string; telefono: string | null } | null
-  items: VentaItemCrudo[]
+/** Serializa las ventas de una sucursal: numeración y recálculos sin carreras. */
+async function bloquearSucursal(tx: Prisma.TransactionClient, sucursalId: number): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM sucursales WHERE id = ${sucursalId} FOR UPDATE`
 }
 
 @Injectable()
@@ -96,42 +84,24 @@ export class VentasService {
         ...(filtros.clienteId ? { clienteId: filtros.clienteId } : {}),
         ...(filtros.pendientes === 'true' ? { saldo: { gt: 0 } } : {}),
       },
-      include: {
-        cliente: { select: { id: true, nombre: true, telefono: true } },
-        items: {
-          include: {
-            producto: {
-              select: { id: true, nombre: true, categoria: true, unidadVenta: true },
-            },
-          },
-        },
-      },
+      include: CON_PRODUCTO,
       orderBy: [{ fecha: 'desc' }, { ordenVenta: 'desc' }],
     })
 
-    return ventas.map((venta) => this.aResumen(venta as VentaCruda))
+    return ventas.map((venta) => aResumen(venta as VentaCruda))
   }
 
   async obtener(sucursalId: number, ordenVenta: number): Promise<VentaDetalle> {
     const venta = await this.prisma.venta.findFirst({
       where: { ordenVenta, sucursalId },
-      include: {
-        cliente: { select: { id: true, nombre: true, telefono: true } },
-        items: {
-          include: {
-            producto: {
-              select: { id: true, nombre: true, categoria: true, unidadVenta: true },
-            },
-          },
-        },
-      },
+      include: CON_PRODUCTO,
     })
 
     if (!venta) {
       throw new NotFoundException('Venta no encontrada en la sucursal activa')
     }
 
-    return this.aDetalle(venta)
+    return aDetalle(venta)
   }
 
   /**
@@ -151,57 +121,49 @@ export class VentasService {
     }
 
     const esquema = input.esquema ? esquemaCanonico(input.esquema) : null
+    exigirEsquemaValido(esquema)
     const cintaColocadaM = calcularCintaDeEsquema(esquema).total
     const idsEsquema = esquema?.secciones.map((seccion) => seccion.producto_id) ?? []
-    const idsProductos = [...new Set([...input.items.map((item) => item.producto_id), ...idsEsquema])]
+    const idsProductos = [
+      ...new Set([...input.items.map((item) => item.producto_id), ...idsEsquema]),
+    ]
     const productos = await this.prisma.producto.findMany({
       where: { id: { in: idsProductos }, sucursalId },
-      select: { id: true, nombre: true, categoria: true, unidadVenta: true },
+      select: DATOS_PRODUCTO,
     })
     const productoPorId = new Map(productos.map((producto) => [producto.id, producto]))
     if (
       input.items.some((item) => !productoPorId.has(item.producto_id)) ||
       idsEsquema.some((id) => !productoPorId.has(id))
     ) {
-      throw new BadRequestException('Todos los ítems deben pertenecer al catálogo de la sucursal activa')
+      throw new BadRequestException(
+        'Todos los ítems deben pertenecer al catálogo de la sucursal activa',
+      )
     }
 
     const cintaColocada = cintaColocadaM > 0 ? await this.buscarCintaColocada(sucursalId) : null
     if (cintaColocadaM > 0 && !cintaColocada) {
-      throw new BadRequestException(
-        'La sucursal no tiene el producto "Cinta de canto colocada" para cobrar la cinta del esquema',
-      )
+      throw new BadRequestException(SIN_CINTA_COLOCADA)
     }
 
     const ordenVenta = await this.prisma.$transaction(async (tx) => {
-      const ids = [...new Set([...idsProductos, ...(cintaColocada ? [cintaColocada.id] : [])])]
-      const precios = await tx.precioHistorial.findMany({
-        where: { productoId: { in: ids }, vigenteDesde: { lte: new Date() } },
-        orderBy: { vigenteDesde: 'desc' },
-      })
-      const precioPorProducto = new Map<number, Dinero>()
-      for (const precio of precios) {
-        if (!precioPorProducto.has(precio.productoId)) {
-          precioPorProducto.set(precio.productoId, aDinero(precio.precio))
-        }
-      }
+      await bloquearSucursal(tx, sucursalId)
+      const precioPorProducto = await preciosVigentes(tx, [
+        ...idsProductos,
+        ...(cintaColocada ? [cintaColocada.id] : []),
+      ])
 
       const items = this.combinarItems(input.items).filter(
         (item) => item.producto_id !== cintaColocada?.id,
       )
 
       // Las hojas del esquema mandan sobre la cantidad de láminas vendidas.
-      for (const seccion of esquema?.secciones ?? []) {
-        const producto = productoPorId.get(seccion.producto_id)
-        if (!producto || producto.categoria !== 'LAMINA') continue
-        const medias = totalMediasDeSeccion(seccion)
-        if (medias <= 0) continue
-        const indice = items.findIndex((item) => item.producto_id === seccion.producto_id)
-        if (indice >= 0) {
-          items[indice] = { producto_id: seccion.producto_id, cantidad: dinero(medias) }
-        } else {
-          items.push({ producto_id: seccion.producto_id, cantidad: dinero(medias) })
-        }
+      for (const [productoId, medias] of mediasPorProducto(esquema)) {
+        if (productoPorId.get(productoId)?.categoria !== 'LAMINA' || medias <= 0) continue
+        const item = { producto_id: productoId, cantidad: dinero(medias) }
+        const indice = items.findIndex((actual) => actual.producto_id === productoId)
+        if (indice >= 0) items[indice] = item
+        else items.push(item)
       }
 
       if (cintaColocada && cintaColocadaM > 0) {
@@ -308,127 +270,67 @@ export class VentasService {
 
   /**
    * Reemplaza el esquema guardado y recalcula todo en la misma transacción:
-   * cinta colocada, total de ítems, monto total (respetando el descuento manual)
-   * y saldo a partir de lo ya pagado.
+   * láminas, cinta colocada, monto total (respetando el descuento manual) y
+   * saldo a partir de lo ya pagado.
    */
   async actualizarEsquema(
     sucursalId: number,
     ordenVenta: number,
     input: ActualizarEsquemaInput,
   ): Promise<VentaDetalle> {
-    const venta = await this.prisma.venta.findFirst({
-      where: { ordenVenta, sucursalId },
-      include: {
-        items: {
-          include: {
-            producto: {
-              select: { id: true, nombre: true, categoria: true, unidadVenta: true },
-            },
-          },
-        },
-      },
-    })
-    if (!venta) {
-      throw new NotFoundException('Venta no encontrada en la sucursal activa')
-    }
-
-    const cruda = venta as unknown as VentaCruda
     const esquema = input.esquema ? esquemaCanonico(input.esquema) : null
     const cintaM = calcularCintaDeEsquema(esquema).total
     const cintaColocada = cintaM > 0 ? await this.buscarCintaColocada(sucursalId) : null
     if (cintaM > 0 && !cintaColocada) {
-      throw new BadRequestException(
-        'La sucursal no tiene el producto "Cinta de canto colocada" para cobrar la cinta del esquema',
-      )
+      throw new BadRequestException(SIN_CINTA_COLOCADA)
     }
 
-    const montoAnterior = aDinero(cruda.montoTotal)
-    const saldoAnterior = aDinero(cruda.saldo)
-    const pagado = dinero(aDecimal(montoAnterior).minus(saldoAnterior))
-    const ajuste = ajusteDeVenta(montoAnterior, this.itemsDinero(cruda.items))
-    const itemCinta = cruda.items.find((item) => esCintaColocada(item.producto.nombre))
-
     await this.prisma.$transaction(async (tx) => {
-      if (cintaColocada && cintaM > 0) {
-        if (itemCinta) {
-          await tx.ventaItem.update({
-            where: { id: itemCinta.id },
-            data: { cantidad: dinero(cintaM) },
-          })
-        } else {
-          const precio = await tx.precioHistorial.findFirst({
-            where: { productoId: cintaColocada.id, vigenteDesde: { lte: new Date() } },
-            orderBy: { vigenteDesde: 'desc' },
-          })
-          if (!precio) {
-            throw new BadRequestException(
-              'El producto "Cinta de canto colocada" no tiene precio vigente',
-            )
-          }
-          await tx.ventaItem.create({
-            data: {
-              ordenVenta,
-              productoId: cintaColocada.id,
-              cantidad: dinero(cintaM),
-              precioUnitario: aDinero(precio.precio),
-            },
-          })
-        }
-      } else if (itemCinta) {
-        await tx.ventaItem.delete({ where: { id: itemCinta.id } })
+      await bloquearSucursal(tx, sucursalId)
+      const venta = await tx.venta.findFirst({
+        where: { ordenVenta, sucursalId },
+        include: CON_PRODUCTO,
+      })
+      if (!venta) {
+        throw new NotFoundException('Venta no encontrada en la sucursal activa')
+      }
+      const cruda = venta as unknown as VentaCruda
+      const anterior = esquemaDe(cruda.esquema)
+      exigirEsquemaValido(esquema, anterior)
+
+      const montoAnterior = aDinero(cruda.montoTotal)
+      const pagado = dinero(aDecimal(montoAnterior).minus(aDinero(cruda.saldo)))
+      const ajuste = ajusteDeVenta(montoAnterior, this.itemsDinero(cruda.items))
+
+      const medias = mediasPorProducto(esquema)
+      const idsSecciones = [...medias.keys()]
+      const productos =
+        idsSecciones.length > 0
+          ? await tx.producto.findMany({
+              where: { id: { in: idsSecciones }, sucursalId },
+              select: DATOS_PRODUCTO,
+            })
+          : []
+      if (productos.length !== idsSecciones.length) {
+        throw new BadRequestException(
+          'Todos los materiales del esquema deben pertenecer a la sucursal activa',
+        )
       }
 
-      // Las hojas de cada sección también mandan sobre la cantidad de láminas.
-      const idsSecciones = [...new Set(esquema?.secciones.map((seccion) => seccion.producto_id) ?? [])]
-      if (idsSecciones.length > 0) {
-        const productosSeccion = await tx.producto.findMany({
-          where: { id: { in: idsSecciones }, sucursalId },
-          select: { id: true, nombre: true, categoria: true, unidadVenta: true },
-        })
-        if (productosSeccion.length !== idsSecciones.length) {
-          throw new BadRequestException(
-            'Todos los materiales del esquema deben pertenecer a la sucursal activa',
-          )
+      // Cantidad que debe quedar en cada ítem gobernado por el esquema (0 = quitarlo).
+      const cantidades = new Map<number, number>()
+      for (const productoId of mediasPorProducto(anterior).keys()) cantidades.set(productoId, 0)
+      for (const producto of productos) {
+        if (producto.categoria === 'LAMINA') {
+          cantidades.set(producto.id, medias.get(producto.id) ?? 0)
         }
+      }
+      const itemCinta = cruda.items.find((item) => item.producto.esCintaColocada)
+      if (itemCinta) cantidades.set(itemCinta.productoId, 0)
+      if (cintaColocada) cantidades.set(itemCinta?.productoId ?? cintaColocada.id, cintaM)
 
-        const mediasPorProducto = new Map<number, number>()
-        for (const seccion of esquema?.secciones ?? []) {
-          const producto = productosSeccion.find((actual) => actual.id === seccion.producto_id)
-          if (producto?.categoria !== 'LAMINA') continue
-          mediasPorProducto.set(
-            seccion.producto_id,
-            (mediasPorProducto.get(seccion.producto_id) ?? 0) + totalMediasDeSeccion(seccion),
-          )
-        }
-
-        for (const [productoId, medias] of mediasPorProducto) {
-          if (medias <= 0) continue
-          const itemLamina = cruda.items.find((item) => item.productoId === productoId)
-          if (itemLamina) {
-            await tx.ventaItem.update({
-              where: { id: itemLamina.id },
-              data: { cantidad: dinero(medias) },
-            })
-          } else {
-            const precio = await tx.precioHistorial.findFirst({
-              where: { productoId, vigenteDesde: { lte: new Date() } },
-              orderBy: { vigenteDesde: 'desc' },
-            })
-            if (!precio) {
-              throw new BadRequestException(
-                'La lámina del esquema no tiene precio vigente para agregarla a la venta',
-              )
-            }
-            await tx.ventaItem.create({
-              data: {
-                ordenVenta,
-                productoId,
-                cantidad: dinero(medias),
-                precioUnitario: aDinero(precio.precio),
-              },
-            })
-          }
-        }
+      for (const [productoId, cantidad] of cantidades) {
+        await this.fijarCantidad(tx, cruda, ordenVenta, productoId, cantidad)
       }
 
       const itemsActuales = await tx.ventaItem.findMany({
@@ -442,21 +344,52 @@ export class VentasService {
         })),
       )
       const montoTotal = montoConAjuste(totalItems, ajuste)
-      const saldo = comparar(montoTotal, pagado) > 0
-        ? dinero(aDecimal(montoTotal).minus(pagado))
-        : '0.00'
+      if (comparar(pagado, montoTotal) > 0) {
+        throw new BadRequestException(
+          `El nuevo total (${montoTotal}) es menor a lo ya cobrado (${pagado}): ` +
+            'ajustá el cobro antes de cambiar el esquema',
+        )
+      }
 
       await tx.venta.update({
         where: { ordenVenta },
         data: {
           esquema: esquema ?? Prisma.DbNull,
           montoTotal,
-          saldo,
+          saldo: dinero(aDecimal(montoTotal).minus(pagado)),
         },
       })
     })
 
     return this.obtener(sucursalId, ordenVenta)
+  }
+
+  /** Deja el ítem de un producto en `cantidad`; lo crea al precio vigente si falta. */
+  private async fijarCantidad(
+    tx: Prisma.TransactionClient,
+    venta: VentaCruda,
+    ordenVenta: number,
+    productoId: number,
+    cantidad: number,
+  ): Promise<void> {
+    const item = venta.items.find((actual) => actual.productoId === productoId)
+    if (cantidad <= 0) {
+      if (item) await tx.ventaItem.delete({ where: { id: item.id } })
+      return
+    }
+    if (item) {
+      await tx.ventaItem.update({ where: { id: item.id }, data: { cantidad: dinero(cantidad) } })
+      return
+    }
+    const precio = (await preciosVigentes(tx, [productoId])).get(productoId)
+    if (!precio) {
+      throw new BadRequestException(
+        'Un producto del esquema no tiene precio vigente para agregarlo a la venta',
+      )
+    }
+    await tx.ventaItem.create({
+      data: { ordenVenta, productoId, cantidad: dinero(cantidad), precioUnitario: precio },
+    })
   }
 
   async documentoImpresion(
@@ -497,7 +430,10 @@ export class VentasService {
   private async ventaBasica(
     sucursalId: number,
     ordenVenta: number,
-  ): Promise<{ montoTotal: { toFixed(decimales: number): string }; saldo: { toFixed(decimales: number): string } }> {
+  ): Promise<{
+    montoTotal: { toFixed(decimales: number): string }
+    saldo: { toFixed(decimales: number): string }
+  }> {
     const venta = await this.prisma.venta.findFirst({
       where: { ordenVenta, sucursalId },
       select: { montoTotal: true, saldo: true },
@@ -509,11 +445,11 @@ export class VentasService {
   }
 
   private async buscarCintaColocada(sucursalId: number): Promise<ProductoVenta | null> {
-    const cintas = await this.prisma.producto.findMany({
-      where: { sucursalId, categoria: 'CINTA' },
-      select: { id: true, nombre: true, categoria: true, unidadVenta: true },
+    return this.prisma.producto.findFirst({
+      where: { sucursalId, categoria: 'CINTA', esCintaColocada: true },
+      select: DATOS_PRODUCTO,
+      orderBy: [{ activo: 'desc' }, { id: 'asc' }],
     })
-    return cintas.find((producto) => esCintaColocada(producto.nombre)) ?? null
   }
 
   /** Une ítems repetidos del mismo producto y normaliza su cantidad. */
@@ -531,74 +467,12 @@ export class VentasService {
     return [...cantidades].map(([producto_id, cantidad]) => ({ producto_id, cantidad }))
   }
 
-  private itemsDinero(items: VentaItemCrudo[]): Array<{ cantidad: Dinero; precio_unitario: Dinero }> {
+  private itemsDinero(
+    items: VentaItemCrudo[],
+  ): Array<{ cantidad: Dinero; precio_unitario: Dinero }> {
     return items.map((item) => ({
       cantidad: aDinero(item.cantidad),
       precio_unitario: aDinero(item.precioUnitario),
     }))
-  }
-
-  private esquemaDe(valor: unknown): EsquemaCorte | null {
-    if (valor === null || valor === undefined) return null
-    const resultado = esquemaCorteSchema.safeParse(valor)
-    return resultado.success ? resultado.data : null
-  }
-
-  private aResumen(venta: VentaCruda): VentaResumen {
-    const montoTotal = aDinero(venta.montoTotal)
-    const saldo = aDinero(venta.saldo)
-    const esquema = this.esquemaDe(venta.esquema)
-
-    return {
-      orden_venta: venta.ordenVenta,
-      sucursal_id: venta.sucursalId,
-      numero: venta.numero,
-      cliente_id: venta.clienteId,
-      cliente: this.aCliente(venta.cliente),
-      fecha: venta.fecha.toISOString(),
-      monto_total: montoTotal,
-      saldo,
-      pagado: dinero(aDecimal(montoTotal).minus(saldo)),
-      cancelada: comparar(saldo, '0') === 0,
-      metodo_pago: venta.metodoPago,
-      es_factura: venta.esFactura,
-      nro_factura: venta.nroFactura,
-      entregado: venta.entregado,
-      cantidad_items: venta.items.length,
-      cinta_colocada_m: esquema ? calcularCintaDeEsquema(esquema).total : 0,
-      tiene_esquema: esquema !== null,
-      hojas_corte: esquema
-        ? esquema.secciones.reduce((total, seccion) => total + seccion.hojas.length, 0)
-        : 0,
-      corte_autorizado: autorizaCorte(montoTotal, saldo),
-    }
-  }
-
-  private aDetalle(venta: VentaCruda): VentaDetalle {
-    return {
-      ...this.aResumen(venta),
-      esquema: this.esquemaDe(venta.esquema),
-      items: venta.items.map((item) => this.aItem(item)),
-    }
-  }
-
-  private aItem(item: VentaItemCrudo): VentaItemDetalle {
-    const cantidad = aDinero(item.cantidad)
-    const precioUnitario = aDinero(item.precioUnitario)
-    return {
-      id: item.id,
-      producto_id: item.productoId,
-      producto_nombre: item.producto.nombre,
-      categoria: item.producto.categoria,
-      unidad_venta: item.producto.unidadVenta,
-      cantidad,
-      precio_unitario: precioUnitario,
-      subtotal: dinero(aDecimal(cantidad).times(precioUnitario)),
-    }
-  }
-
-  private aCliente(cliente: VentaCruda['cliente']): ClienteVenta | null {
-    if (!cliente) return null
-    return { id: cliente.id, nombre: cliente.nombre, telefono: cliente.telefono }
   }
 }

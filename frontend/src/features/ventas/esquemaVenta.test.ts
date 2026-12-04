@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { bordesAOptimizador, esquemaCorteSchema, type EsquemaCorte } from '@pachiplac/shared'
+import {
+  bordesAOptimizador,
+  esquemaCorteSchema,
+  validarSeccion,
+  type EsquemaCorte,
+} from '@pachiplac/shared'
 import { optimizar, type PiezaEntrada } from '@pachiplac/optimizer'
 
 import type { OpcionesEditor } from '@/features/editor/editor.types'
@@ -86,5 +91,43 @@ describe('reabrir un esquema guardado', () => {
     const { piezas } = reabrirSeccion(guardado.secciones[0], MATERIAL)
 
     expect(piezas).toMatchObject([{ largo: 1200, ancho: 800, cantidad: 2, puedeRotar: false }])
+  })
+})
+
+describe('validación de lo que se guarda', () => {
+  const PEDIDO = [
+    pieza({ id: 'a', cantidad: 5 }),
+    pieza({ id: 'b', largo: 700, ancho: 350, cantidad: 9, puedeRotar: false }),
+    pieza({ id: 'c', largo: 2740, ancho: 300, cantidad: 1 }),
+  ]
+
+  it.each([
+    ['GUILLOTINA_LIBRE', 4],
+    ['GUILLOTINA_LIBRE', 3.2],
+    ['DOS_ETAPAS', 4],
+  ] as const)('acepta lo que produce el editor (%s, kerf %s)', (modoCorte, kerf) => {
+    const opciones = { ...OPCIONES, modoCorte, kerf }
+    const resultado = optimizar(
+      PEDIDO,
+      [{ tipo: 'ENTERA', largo: 2750, ancho: 1830, costoMedias: 2 }],
+      { modoCorte, kerf },
+    )
+    const guardado = construirEsquemaDeSeccion(resultado, opciones, 1)
+
+    expect(validarSeccion(guardado.secciones[0], guardado)).toEqual([])
+  })
+
+  it('rechaza una hoja entera declarada como media', () => {
+    const guardado = guardar([pieza({ cantidad: 6 })])
+    guardado.secciones[0].hojas[0].tipo = 'MEDIA_ANCHA'
+
+    expect(validarSeccion(guardado.secciones[0], guardado).join()).toMatch(/no corresponden/)
+  })
+
+  it('rechaza una secuencia a la que le faltan cortes', () => {
+    const guardado = guardar([pieza()])
+    guardado.secciones[0].hojas[0].cortes = []
+
+    expect(validarSeccion(guardado.secciones[0], guardado)).not.toEqual([])
   })
 })

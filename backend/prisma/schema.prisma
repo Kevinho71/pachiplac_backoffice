@@ -101,6 +101,8 @@ model Producto {
   unidadesPorCompra Int         @default(1) @map("unidades_por_compra")
   controlaStock     Boolean     @default(true) @map("controla_stock")
   activo            Boolean     @default(true)
+  /// Producto con el que se cobra la cinta colocada según el esquema.
+  esCintaColocada   Boolean     @default(false) @map("es_cinta_colocada")
 
   sucursal        Sucursal         @relation(fields: [sucursalId], references: [id])
   lamina          Lamina?

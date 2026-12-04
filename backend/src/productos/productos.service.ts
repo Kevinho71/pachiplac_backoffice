@@ -1,6 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 
-import { dinero, type CategoriaProducto, type Lamina, type PrecioHistorial } from '@pachiplac/shared'
+import {
+  dinero,
+  type CategoriaProducto,
+  type Lamina,
+  type PrecioHistorial,
+} from '@pachiplac/shared'
 
 import { PrismaService } from '../prisma/prisma.service'
 import type {
@@ -20,6 +25,7 @@ interface ProductoConLamina {
   unidadesPorCompra: number
   controlaStock: boolean
   activo: boolean
+  esCintaColocada: boolean
   lamina: {
     productoId: number
     tipo: string
@@ -138,16 +144,22 @@ export class ProductosService {
 
   async crear(sucursalId: number, input: CrearProductoInput): Promise<ProductoDetalle> {
     const producto = await this.prisma.$transaction(async (tx) => {
+      // La primera cinta "colocada" de la sucursal es la que se cobra desde el esquema.
+      const esCintaColocada =
+        input.categoria === 'CINTA' &&
+        /colocad/i.test(input.nombre) &&
+        (await tx.producto.count({ where: { sucursalId, esCintaColocada: true } })) === 0
+
       const creado = await tx.producto.create({
         data: {
           sucursalId,
           categoria: input.categoria,
           nombre: input.nombre,
           unidadVenta: input.unidad_venta,
-          unidadesPorCompra:
-            input.unidades_por_compra ?? (input.categoria === 'LAMINA' ? 2 : 1),
+          unidadesPorCompra: input.unidades_por_compra ?? (input.categoria === 'LAMINA' ? 2 : 1),
           controlaStock: input.controla_stock ?? input.categoria !== 'CINTA',
           activo: input.activo ?? true,
+          esCintaColocada,
         },
       })
 
@@ -304,6 +316,7 @@ export class ProductosService {
       unidades_por_compra: producto.unidadesPorCompra,
       controla_stock: producto.controlaStock,
       activo: producto.activo,
+      es_cinta_colocada: producto.esCintaColocada,
       lamina: aLamina(producto.lamina),
       precio_vigente: precioVigente,
       stock: producto.controlaStock ? stock : null,

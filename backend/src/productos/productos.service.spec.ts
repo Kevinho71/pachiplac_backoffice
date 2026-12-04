@@ -12,6 +12,7 @@ function crearPrismaStub() {
     unidadesPorCompra: 2,
     controlaStock: true,
     activo: true,
+    esCintaColocada: false,
     lamina: {
       productoId: 10,
       tipo: 'melamina',
@@ -31,7 +32,7 @@ function crearPrismaStub() {
   const crearPrecio = vi.fn(() => ({}))
 
   const tx = {
-    producto: { create: crearProducto },
+    producto: { create: crearProducto, count: vi.fn(() => 0) },
     lamina: { create: crearLamina },
     precioHistorial: { create: crearPrecio },
   }

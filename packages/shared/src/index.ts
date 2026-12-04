@@ -56,4 +56,16 @@ export {
   type TipoHoja,
 } from './esquema'
 
+export {
+  buscarDivision,
+  esGuillotinable,
+  validarHoja,
+  type Division,
+  type HojaValidable,
+  type OpcionesValidacion,
+  type RectPos,
+  type ResultadoValidacion,
+} from './guillotina'
+export { validarSeccion } from './validar-esquema'
+
 export * from './dto'

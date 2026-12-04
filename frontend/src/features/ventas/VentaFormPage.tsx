@@ -27,17 +27,6 @@ import { useClientes, useCrearCliente } from './useClientes'
 import { useCrearVenta } from './useVentas'
 import { useVentaDraft } from './ventaDraft.store'
 
-function normalizar(texto: string): string {
-  return texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-}
-
-function esCintaColocada(nombre: string): boolean {
-  return normalizar(nombre).includes('colocad')
-}
-
 function sufijoUnidad(unidad: UnidadVenta): string {
   if (unidad === 'MEDIA') return 'medias'
   if (unidad === 'METRO') return 'm'
@@ -72,7 +61,7 @@ export function VentaFormPage() {
   )
 
   const cintaColocada = listaProductos.find(
-    (producto) => producto.categoria === 'CINTA' && esCintaColocada(producto.nombre),
+    (producto) => producto.es_cinta_colocada,
   )
   const cintaColocadaId = cintaColocada?.id ?? null
 
@@ -80,7 +69,7 @@ export function VentaFormPage() {
     (producto) =>
       producto.activo &&
       producto.precio_vigente !== null &&
-      !(producto.categoria === 'CINTA' && esCintaColocada(producto.nombre)),
+      !producto.es_cinta_colocada,
   )
   const laminas = listaProductos.filter(
     (producto) =>

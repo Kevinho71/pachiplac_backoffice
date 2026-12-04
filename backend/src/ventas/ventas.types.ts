@@ -1,8 +1,4 @@
-import type {
-  CategoriaProducto,
-  EsquemaCorte,
-  UnidadVenta,
-} from '@pachiplac/shared'
+import type { CategoriaProducto, EsquemaCorte, UnidadVenta } from '@pachiplac/shared'
 
 /** Ítem de venta con los datos del producto (subtotal calculado en el servicio). */
 export interface VentaItemDetalle {

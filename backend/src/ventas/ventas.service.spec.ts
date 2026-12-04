@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { EsquemaCorte } from '@pachiplac/shared'
 
 import type { PrismaService } from '../prisma/prisma.service'
+import { mediasPorProducto } from './ventas.esquema'
 import { VentasService } from './ventas.service'
 import type { VentaDetalle } from './ventas.types'
 
@@ -11,45 +12,50 @@ const LAMINA = {
   nombre: 'Melamina blanca 18 mm',
   categoria: 'LAMINA' as const,
   unidadVenta: 'MEDIA' as const,
+  esCintaColocada: false,
 }
 
 const CINTA_COLOCADA = {
+  esCintaColocada: true,
   id: 20,
   nombre: 'Cinta de canto colocada',
   categoria: 'CINTA' as const,
   unidadVenta: 'METRO' as const,
 }
 
-function esquema(): EsquemaCorte {
+/** Hoja entera con una pieza de 800 × 400 y su secuencia de cortes completa. */
+function hoja(bordes = true): EsquemaCorte['secciones'][number]['hojas'][number] {
   return {
-    version: 1,
+    tipo: 'ENTERA',
+    largo_mm: 2750,
+    ancho_mm: 1830,
+    piezas: [
+      {
+        id: 'p1',
+        x: 0,
+        y: 0,
+        w: 800,
+        h: 400,
+        rotada: false,
+        bordes: bordes
+          ? { sup: 'Blanco', inf: null, izq: null, der: 'Blanco' }
+          : { sup: null, inf: null, izq: null, der: null },
+      },
+    ],
+    cortes: [
+      { n: 1, orientacion: 'H', posicion: 402, desde: 0, hasta: 2740 },
+      { n: 2, orientacion: 'V', posicion: 802, desde: 0, hasta: 402 },
+    ],
+  }
+}
+
+function esquema(hojas = [hoja()]): EsquemaCorte {
+  return {
+    version: 2,
     kerf_mm: 4,
     refilado_mm: 5,
     modo: 'GUILLOTINA_LIBRE',
-    secciones: [
-      {
-        producto_id: 10,
-        hojas: [
-          {
-            tipo: 'ENTERA',
-            largo_mm: 2750,
-            ancho_mm: 1830,
-            piezas: [
-              {
-                id: 'p1',
-                x: 0,
-                y: 0,
-                w: 800,
-                h: 400,
-                rotada: false,
-                bordes: { sup: 'Blanco', inf: null, izq: null, der: 'Blanco' },
-              },
-            ],
-            cortes: [],
-          },
-        ],
-      },
-    ],
+    secciones: [{ producto_id: 10, hoja_entera: { largo_mm: 2750, ancho_mm: 1830 }, hojas }],
     cinta: { total_m: 0, por_color: {} },
   }
 }
@@ -133,10 +139,9 @@ interface VentaCreateArgs {
 
 describe('VentasService.crear — total, numeración y cinta recalculada', () => {
   it('copia el precio vigente, recalcula la cinta del esquema y numera por sucursal', async () => {
-    const crearVenta = vi.fn((_args: VentaCreateArgs) =>
-      Promise.resolve({ ordenVenta: 42 }),
-    )
+    const crearVenta = vi.fn((_args: VentaCreateArgs) => Promise.resolve({ ordenVenta: 42 }))
     const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
       precioHistorial: {
         findMany: vi.fn().mockResolvedValue([
           { productoId: 10, precio: decimal('250.00') },
@@ -150,13 +155,16 @@ describe('VentasService.crear — total, numeración y cinta recalculada', () =>
     }
 
     const productoFindMany = vi.fn((args: { where: { categoria?: string } }) => {
-      if (args.where.categoria === 'CINTA') return [CINTA_COLOCADA]
+      void args
       return [LAMINA, CINTA_COLOCADA]
     })
 
     const prisma = {
       cliente: { findFirst: vi.fn() },
-      producto: { findMany: productoFindMany },
+      producto: {
+        findMany: productoFindMany,
+        findFirst: vi.fn().mockResolvedValue(CINTA_COLOCADA),
+      },
       venta: { findFirst: vi.fn().mockResolvedValue(ventaCrudaFixture()) },
       $transaction: vi.fn((callback: (cliente: typeof tx) => unknown) =>
         Promise.resolve(callback(tx)),
@@ -233,120 +241,129 @@ describe('VentasService.actualizarSaldo — abono', () => {
   })
 })
 
+interface VentaUpdateArgs {
+  data: { montoTotal: string; saldo: string; esquema: unknown }
+}
+
+/** Venta de 283,60 con 100 de saldo (cobrado 183,60): 2 medias y 1,2 m de cinta. */
+function escenarioEsquema(venta: Record<string, unknown>, itemsFinales: Array<[string, string]>) {
+  const tx = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    venta: {
+      findFirst: vi.fn().mockResolvedValue(
+        ventaCrudaFixture({
+          montoTotal: decimal('283.60'),
+          saldo: decimal('100.00'),
+          items: [
+            {
+              id: 1,
+              productoId: 10,
+              cantidad: decimal('2.00'),
+              precioUnitario: decimal('140.00'),
+              producto: LAMINA,
+            },
+            {
+              id: 2,
+              productoId: 20,
+              cantidad: decimal('1.20'),
+              precioUnitario: decimal('3.00'),
+              producto: CINTA_COLOCADA,
+            },
+          ],
+          ...venta,
+        }),
+      ),
+      update: vi.fn((_args: VentaUpdateArgs) => Promise.resolve({})),
+    },
+    ventaItem: {
+      update: vi.fn().mockResolvedValue({}),
+      delete: vi.fn().mockResolvedValue({}),
+      create: vi.fn().mockResolvedValue({}),
+      findMany: vi.fn().mockResolvedValue(
+        itemsFinales.map(([cantidad, precio]) => ({
+          cantidad: decimal(cantidad),
+          precioUnitario: decimal(precio),
+        })),
+      ),
+    },
+    producto: { findMany: vi.fn().mockResolvedValue([LAMINA]) },
+    precioHistorial: { findMany: vi.fn().mockResolvedValue([]) },
+  }
+  const prisma = {
+    venta: { findFirst: vi.fn().mockResolvedValue(ventaCrudaFixture()) },
+    producto: { findFirst: vi.fn().mockResolvedValue(CINTA_COLOCADA) },
+    $transaction: vi.fn((callback: (cliente: typeof tx) => unknown) =>
+      Promise.resolve(callback(tx)),
+    ),
+  }
+  return { tx, service: new VentasService(prisma as unknown as PrismaService) }
+}
+
 describe('VentasService.actualizarEsquema — recálculo transaccional', () => {
   it('ajusta lámina, cinta, total y saldo en la misma transacción', async () => {
-    const ventaActual = ventaCrudaFixture({
-      montoTotal: decimal('283.60'),
-      saldo: decimal('100.00'),
-      items: [
-        {
-          id: 1,
-          productoId: 10,
-          cantidad: decimal('2.00'),
-          precioUnitario: decimal('140.00'),
-          producto: LAMINA,
-        },
-        {
-          id: 2,
-          productoId: 20,
-          cantidad: decimal('1.20'),
-          precioUnitario: decimal('3.00'),
-          producto: CINTA_COLOCADA,
-        },
-      ],
-    })
-    const ventaFinal = ventaCrudaFixture({
-      montoTotal: decimal('560.00'),
-      saldo: decimal('376.40'),
-      esquema: esquema(),
-      items: [
-        {
-          id: 1,
-          productoId: 10,
-          cantidad: decimal('4.00'),
-          precioUnitario: decimal('140.00'),
-          producto: LAMINA,
-        },
-      ],
-    })
+    const { tx, service } = escenarioEsquema({}, [['4.00', '140.00']])
 
-    const actualizarItem = vi.fn().mockResolvedValue({})
-    const borrarItem = vi.fn().mockResolvedValue({})
-    const actualizarVenta = vi.fn(
-      (_args: { data: { montoTotal: string; saldo: string; esquema: unknown } }) =>
-        Promise.resolve({}),
-    )
-    const tx = {
-      ventaItem: {
-        update: actualizarItem,
-        delete: borrarItem,
-        findMany: vi
-          .fn()
-          .mockResolvedValue([{ cantidad: decimal('4.00'), precioUnitario: decimal('140.00') }]),
-      },
-      producto: {
-        findMany: vi
-          .fn()
-          .mockResolvedValue([{ id: 10, nombre: LAMINA.nombre, categoria: 'LAMINA', unidadVenta: 'MEDIA' }]),
-      },
-      precioHistorial: { findFirst: vi.fn() },
-      venta: { update: actualizarVenta },
-    }
+    await service.actualizarEsquema(1, 42, { esquema: esquema([hoja(false), hoja(false)]) })
 
-    const prisma = {
-      venta: {
-        findFirst: vi
-          .fn()
-          .mockResolvedValueOnce(ventaActual)
-          .mockResolvedValueOnce(ventaFinal),
-      },
-      producto: { findMany: vi.fn().mockResolvedValue([LAMINA, CINTA_COLOCADA]) },
-      $transaction: vi.fn((callback: (cliente: typeof tx) => unknown) =>
-        Promise.resolve(callback(tx)),
-      ),
-    }
-
-    const service = new VentasService(prisma as unknown as PrismaService)
-    const esquemaNuevo = esquema()
-    esquemaNuevo.secciones[0].hojas = [
-      {
-        tipo: 'ENTERA',
-        largo_mm: 2750,
-        ancho_mm: 1830,
-        piezas: [
-          {
-            id: 'p1',
-            x: 0,
-            y: 0,
-            w: 800,
-            h: 400,
-            rotada: false,
-            bordes: { sup: null, inf: null, izq: null, der: null },
-          },
-        ],
-        cortes: [],
-      },
-      {
-        tipo: 'ENTERA',
-        largo_mm: 2750,
-        ancho_mm: 1830,
-        piezas: [],
-        cortes: [],
-      },
-    ]
-
-    const resultado = await service.actualizarEsquema(1, 42, { esquema: esquemaNuevo })
-
-    expect(actualizarItem).toHaveBeenCalledWith({
+    expect(tx.$queryRaw).toHaveBeenCalled()
+    expect(tx.ventaItem.update).toHaveBeenCalledWith({
       where: { id: 1 },
       data: { cantidad: '4.00' },
     })
-    expect(borrarItem).toHaveBeenCalledWith({ where: { id: 2 } })
-    const llamada = actualizarVenta.mock.calls[0]?.[0]
-    expect(llamada?.data.montoTotal).toBe('560.00')
-    expect(llamada?.data.saldo).toBe('376.40')
-    expect(resultado.monto_total).toBe('560.00')
-    expect(resultado.saldo).toBe('376.40')
+    expect(tx.ventaItem.delete).toHaveBeenCalledWith({ where: { id: 2 } })
+    expect(tx.venta.update.mock.calls[0]?.[0].data).toMatchObject({
+      montoTotal: '560.00',
+      saldo: '376.40',
+    })
+  })
+
+  it('quita la lámina y la cinta de una sección eliminada', async () => {
+    const { tx, service } = escenarioEsquema({ esquema: esquema(), saldo: decimal('283.60') }, [])
+
+    await service.actualizarEsquema(1, 42, { esquema: null })
+
+    expect(tx.ventaItem.delete).toHaveBeenCalledWith({ where: { id: 1 } })
+    expect(tx.ventaItem.delete).toHaveBeenCalledWith({ where: { id: 2 } })
+  })
+
+  it('rechaza un total menor a lo ya cobrado', async () => {
+    const { tx, service } = escenarioEsquema({ esquema: esquema() }, [])
+
+    await expect(service.actualizarEsquema(1, 42, { esquema: null })).rejects.toThrow(
+      /menor a lo ya cobrado/,
+    )
+    expect(tx.venta.update).not.toHaveBeenCalled()
+  })
+
+  it('rechaza una hoja a la que le faltan cortes', async () => {
+    const { service } = escenarioEsquema({}, [])
+    const incompleto = esquema([{ ...hoja(), cortes: [] }])
+
+    await expect(service.actualizarEsquema(1, 42, { esquema: incompleto })).rejects.toThrow(
+      /Esquema de corte inválido/,
+    )
+  })
+
+  it('acepta sin cambios una sección de versión 1, pero no una modificada', async () => {
+    const viejo = esquema([{ ...hoja(), cortes: [] }])
+    delete viejo.secciones[0].hoja_entera
+    const { service } = escenarioEsquema({ esquema: viejo }, [['2.00', '140.00']])
+    await expect(service.actualizarEsquema(1, 42, { esquema: viejo })).resolves.toBeDefined()
+
+    const cambiado = structuredClone(viejo)
+    cambiado.secciones[0].hojas[0].tipo = 'MEDIA_ANCHA'
+    await expect(service.actualizarEsquema(1, 42, { esquema: cambiado })).rejects.toThrow(
+      /versión anterior/,
+    )
+  })
+})
+
+describe('mediasPorProducto', () => {
+  it('suma las secciones repetidas de un mismo material', () => {
+    const doble = esquema()
+    doble.secciones.push(structuredClone(doble.secciones[0]))
+
+    expect(mediasPorProducto(doble)).toEqual(new Map([[10, 4]]))
   })
 })
 
