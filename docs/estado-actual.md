@@ -54,21 +54,38 @@ lámina cobrada al quitar una sección del borrador).
   cambios; para modificarlas hay que reoptimizarlas. Conservan sus cortes incompletos.
 - Las ventas de media hoja re-guardadas con el defecto de cobro deben revisarse a mano.
 
+### Verificado contra PostgreSQL (2026-12-04, base local)
+
+- La migración `20261204000000_producto_es_cinta_colocada` se aplicó a la base de desarrollo y
+  marcó la cinta colocada de ambas sucursales.
+- `pnpm test:integration`: migración con datos previos, cobro, stock, numeración simultánea,
+  recálculo y reversión, y aislamiento por sucursal.
+- Recorrido manual por HTTP de alta, reapertura, edición e impresión de una venta con esquema.
+
+### Revisión del motor
+
+Con pedidos aleatorios de piezas grandes se corrigieron dos fallos más: `DOS_ETAPAS` no
+encontraba distribución cuando una tira posible no entraba en ninguna hoja, y los metros de cinta
+incluían piezas que no caben.
+
 ### Sin verificar
 
-- La migración `20261204000000_producto_es_cinta_colocada` no se aplicó a ninguna base real.
-  Hay que aplicarla (`prisma migrate deploy`) **antes** de desplegar este código; el flujo de
-  despliegue no la ejecuta.
-- El bloqueo `FOR UPDATE` y las pantallas de venta no se probaron con base de datos ni navegador.
+- Las pantallas de venta en un navegador.
 - El orden de los cortes no lo revisó todavía quien opera la sierra.
+- La migración en producción: hay que ejecutar `prisma migrate deploy` **antes** de desplegar; el
+  flujo de despliegue no lo hace.
 
 ## Pendiente
 
-- `DOS_ETAPAS` gasta bastante más material que `GUILLOTINA_LIBRE` en pedidos de medidas variadas
-  (93 contra 46 medias en una prueba aleatoria de 400 piezas): cada tira admite un solo ancho.
+- `schema.prisma` no declara las columnas generadas `costo_unitario` y `subtotal`:
+  `prisma migrate dev` propone **borrarlas**. Revisar siempre el SQL generado.
+- `DOS_ETAPAS` gasta bastante más material que `GUILLOTINA_LIBRE` (398 contra 239 medias en 80
+  pedidos aleatorios de medidas variadas; 299 contra 264 con anchos repetidos) porque cada tira
+  admite un solo ancho. Admitir anchos distintos exige un corte más por pieza: decidirlo con quien
+  corta.
+- Las pruebas de integración no corren en CI.
 - Reemplazar los fixtures por trabajos reales del dueño.
 - Mover piezas entre hojas y fijar posiciones.
-- Pruebas de integración contra PostgreSQL.
 - Eliminar los contratos sin uso de `packages/shared/src/dto` (los de venta ya están marcados
   `@deprecated`).
 - Despliegue AWS e importación por foto.
