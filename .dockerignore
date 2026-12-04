@@ -13,7 +13,4 @@ backend/src/generated
 coverage
 postgres-data
 frontend
-PLAN-MAESTRO.md
-FASES.md
-sistema-melaminas-especificacion.md
-especificaciones.md
+docs
