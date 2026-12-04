@@ -11,7 +11,6 @@ describe.each(TRABAJOS.map((trabajo) => [trabajo.nombre, trabajo] as const))(
       refilado_mm: 5,
       modoCorte: 'GUILLOTINA_LIBRE',
       primerCorte: 'AUTO',
-      tiempoMaxMs: 1500,
       semilla: 20260101,
     })
 

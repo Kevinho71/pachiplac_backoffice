@@ -16,7 +16,6 @@ const OPCIONES: OpcionesEditor = {
   refiladoMm: 5,
   modoCorte: 'GUILLOTINA_LIBRE',
   primerCorte: 'AUTO',
-  tiempoMaxMs: 500,
   semilla: 1,
 }
 
@@ -26,7 +25,6 @@ function pieza(extra: Partial<PiezaEntrada> = {}): PiezaEntrada {
 
 function optimizarEn(piezas: PiezaEntrada[], largo: number, ancho: number) {
   return optimizar(piezas, [{ tipo: 'ENTERA', largo, ancho, costoMedias: 2 }], {
-    tiempoMaxMs: 500,
     semilla: 1,
   })
 }

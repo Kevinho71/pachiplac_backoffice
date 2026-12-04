@@ -18,6 +18,9 @@ export { optimizar } from './optimizar'
 export { validarHoja, type OpcionesValidacion, type ResultadoValidacion } from './validador'
 export {
   generarCortes,
+  planificarCortes,
+  type PlanCortes,
+  type Preferencia,
   esGuillotinable,
   buscarDivision,
   type Division,

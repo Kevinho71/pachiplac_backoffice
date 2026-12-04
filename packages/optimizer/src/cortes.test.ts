@@ -92,7 +92,7 @@ describe('secuencia de cortes completa', () => {
             puedeRotar: true,
             bordes: {},
           }))
-          for (const hoja of optimizar(piezas, HOJA, { modoCorte, tiempoMaxMs: 100 }).hojas) {
+          for (const hoja of optimizar(piezas, HOJA, { modoCorte }).hojas) {
             expect(sinLiberar(hoja, 4, 5)).toEqual([])
             expect(validarHoja(hoja, { kerf: 4, refilado_mm: 5 }).errores).toEqual([])
           }

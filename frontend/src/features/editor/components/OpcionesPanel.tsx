@@ -24,7 +24,6 @@ const PRIMEROS_CORTES: ReadonlyArray<{ valor: PrimerCorte; etiqueta: string }> =
   { valor: 'HORIZONTAL', etiqueta: 'Horizontal primero' },
 ]
 
-const TIEMPOS: ReadonlyArray<number> = [500, 1200, 2500, 5000]
 
 export function OpcionesPanel() {
   const opciones = useEditor((state) => state.opciones)
@@ -163,20 +162,6 @@ export function OpcionesPanel() {
             Opciones avanzadas
           </summary>
           <div className="mt-3 grid gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="tiempo">Tiempo de búsqueda</Label>
-              <Select
-                id="tiempo"
-                value={String(opciones.tiempoMaxMs)}
-                onChange={(event) => setOpcion('tiempoMaxMs', Number(event.target.value))}
-              >
-                {TIEMPOS.map((tiempo) => (
-                  <option key={tiempo} value={tiempo}>
-                    {tiempo} ms
-                  </option>
-                ))}
-              </Select>
-            </div>
             <CampoNumero
               id="semilla"
               etiqueta="Semilla (reproducibilidad)"
