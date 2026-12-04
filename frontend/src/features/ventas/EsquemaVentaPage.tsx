@@ -10,7 +10,7 @@ import { PiezasTable } from '@/features/editor/components/PiezasTable'
 import { ResumenPanel } from '@/features/editor/components/ResumenPanel'
 import { ResultadoPanel } from '@/features/editor/components/ResultadoPanel'
 import { useProductos } from '@/features/catalogo/useCatalogo'
-import { construirEsquemaDeSeccion, reconstruirPiezasDeEsquema } from './esquemaVenta'
+import { construirEsquemaDeSeccion, reabrirSeccion } from './esquemaVenta'
 import { useVentaDraft } from './ventaDraft.store'
 
 export function EsquemaVentaPage() {
@@ -28,13 +28,14 @@ export function EsquemaVentaPage() {
     if (!editor || cargado.current === editor.key) return
     cargado.current = editor.key
 
-    if (editor.esquema) {
-      const piezas = reconstruirPiezasDeEsquema(editor.esquema)
-      const hoja = editor.esquema.secciones[0]?.hojas[0]
+    const seccion = editor.esquema?.secciones[0]
+    if (editor.esquema && seccion) {
+      const material = { largo_mm: editor.largo_mm, ancho_mm: editor.ancho_mm }
+      const { piezas, hojaEntera } = reabrirSeccion(seccion, material)
       cargar(piezas, {
         material: editor.material,
-        hojaLargoMm: hoja?.largo_mm ?? editor.largo_mm,
-        hojaAnchoMm: hoja?.ancho_mm ?? editor.ancho_mm,
+        hojaLargoMm: (hojaEntera ?? material).largo_mm,
+        hojaAnchoMm: (hojaEntera ?? material).ancho_mm,
         kerf: editor.esquema.kerf_mm,
         refiladoMm: editor.esquema.refilado_mm,
         modoCorte: editor.esquema.modo,
@@ -67,8 +68,8 @@ export function EsquemaVentaPage() {
 
   const guardar = (): void => {
     setError(null)
-    const corte = useEditor.getState().resultado?.resultado
-    const opciones = useEditor.getState().opciones
+    const calculo = useEditor.getState().resultado
+    const corte = calculo?.resultado
     if (!corte || corte.hojas.length === 0) {
       setError('Optimizá el pedido antes de usar el esquema.')
       return
@@ -78,6 +79,7 @@ export function EsquemaVentaPage() {
       return
     }
 
+    const { opciones } = calculo
     const esquema = construirEsquemaDeSeccion(corte, opciones, editor.producto_id)
     const totalMedias = corte.totalMedias
     const seccionId = editor.seccionId ?? crypto.randomUUID()

@@ -21,13 +21,25 @@ function cerca(a: number, b: number): boolean {
   return Math.abs(a - b) <= TOL
 }
 
+/** Sub-tablero pendiente y cuáles de sus lados ya fueron cortados. */
+interface Tablero extends RectPos {
+  izq: boolean
+  der: boolean
+  sup: boolean
+  inf: boolean
+}
+
 function validarSecuencia(
   cortes: readonly Corte[],
   usable: { w: number; h: number },
   piezas: readonly RectPos[],
+  kerf: number,
 ): string[] {
   const errores: string[] = []
-  const regiones: RectPos[] = [{ x: 0, y: 0, w: usable.w, h: usable.h }]
+  const mitad = kerf / 2
+  const regiones: Tablero[] = [
+    { x: 0, y: 0, w: usable.w, h: usable.h, izq: false, der: false, sup: false, inf: false },
+  ]
   const ordenados = [...cortes].sort((a, b) => a.n - b.n)
 
   for (let i = 0; i < ordenados.length; i++) {
@@ -39,32 +51,30 @@ function validarSecuencia(
       return errores
     }
 
-    let indice: number
-    if (corte.orientacion === 'V') {
-      if (corte.desde >= corte.hasta || corte.posicion <= 0 || corte.posicion >= usable.w) {
-        errores.push(`Corte #${corte.n}: tramo o posición fuera de la hoja`)
-        return errores
-      }
-      indice = regiones.findIndex(
-        (r) =>
-          cerca(r.y, corte.desde) &&
-          cerca(r.y + r.h, corte.hasta) &&
-          corte.posicion > r.x + EPS &&
-          corte.posicion < r.x + r.w - EPS,
-      )
-    } else {
-      if (corte.desde >= corte.hasta || corte.posicion <= 0 || corte.posicion >= usable.h) {
-        errores.push(`Corte #${corte.n}: tramo o posición fuera de la hoja`)
-        return errores
-      }
-      indice = regiones.findIndex(
-        (r) =>
-          cerca(r.x, corte.desde) &&
-          cerca(r.x + r.w, corte.hasta) &&
-          corte.posicion > r.y + EPS &&
-          corte.posicion < r.y + r.h - EPS,
-      )
+    const vertical = corte.orientacion === 'V'
+    const limite = vertical ? usable.w : usable.h
+    // Junto al borde de la hoja, la línea central puede caer hasta medio kerf afuera.
+    if (
+      corte.desde >= corte.hasta ||
+      corte.posicion <= -mitad + (mitad ? 0 : EPS) ||
+      corte.posicion >= limite + mitad - (mitad ? 0 : EPS)
+    ) {
+      errores.push(`Corte #${corte.n}: tramo o posición fuera de la hoja`)
+      return errores
     }
+
+    const indice = regiones.findIndex((r) => {
+      const [desde, largo] = vertical ? [r.y, r.h] : [r.x, r.w]
+      const [inicio, ancho] = vertical ? [r.x, r.w] : [r.y, r.h]
+      const margenInicio = (vertical ? r.izq : r.sup) ? 0 : mitad
+      const margenFin = (vertical ? r.der : r.inf) ? 0 : mitad
+      return (
+        cerca(desde, corte.desde) &&
+        cerca(desde + largo, corte.hasta) &&
+        corte.posicion > inicio - margenInicio + EPS &&
+        corte.posicion < inicio + ancho + margenFin - EPS
+      )
+    })
 
     if (indice < 0) {
       errores.push(`Corte #${corte.n}: no recorre de lado a lado ningún sub-tablero pendiente`)
@@ -73,24 +83,39 @@ function validarSecuencia(
 
     const region = regiones[indice]
     regiones.splice(indice, 1)
-    if (corte.orientacion === 'V') {
+    if (vertical) {
+      const fin = region.x + region.w
+      const x = Math.min(Math.max(corte.posicion, region.x), fin)
       regiones.push(
-        { x: region.x, y: region.y, w: corte.posicion - region.x, h: region.h },
-        { x: corte.posicion, y: region.y, w: region.x + region.w - corte.posicion, h: region.h },
+        { ...region, w: x - region.x, der: true },
+        { ...region, x, w: fin - x, izq: true },
       )
     } else {
+      const fin = region.y + region.h
+      const y = Math.min(Math.max(corte.posicion, region.y), fin)
       regiones.push(
-        { x: region.x, y: region.y, w: region.w, h: corte.posicion - region.y },
-        { x: region.x, y: corte.posicion, w: region.w, h: region.y + region.h - corte.posicion },
+        { ...region, h: y - region.y, inf: true },
+        { ...region, y, h: fin - y, sup: true },
       )
     }
   }
 
   for (const pieza of piezas) {
-    if (!regiones.some((r) => contiene(r, pieza))) {
+    const region = regiones.find((r) => contiene(r, pieza))
+    if (!region) {
       errores.push(
         `La pieza en (${pieza.x}, ${pieza.y}) no queda aislada por la secuencia de cortes`,
       )
+      return errores
+    }
+    const sobrantes = [
+      [pieza.x - region.x, region.izq],
+      [region.x + region.w - pieza.x - pieza.w, region.der],
+      [pieza.y - region.y, region.sup],
+      [region.y + region.h - pieza.y - pieza.h, region.inf],
+    ] as const
+    if (sobrantes.some(([hueco, cortado]) => hueco > (cortado ? mitad : 0) + TOL)) {
+      errores.push(`La pieza en (${pieza.x}, ${pieza.y}) queda unida a un sobrante sin cortar`)
       return errores
     }
   }
@@ -165,7 +190,7 @@ export function validarHoja(
   }
 
   if (hoja.cortes.length > 0) {
-    errores.push(...validarSecuencia(hoja.cortes, usable, hoja.piezas))
+    errores.push(...validarSecuencia(hoja.cortes, usable, hoja.piezas, kerf))
   }
 
   return { valido: errores.length === 0, errores }

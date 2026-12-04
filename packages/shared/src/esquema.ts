@@ -10,7 +10,11 @@ import { LADOS, type Bordes } from './lados'
  * hoja y del modo de corte coinciden, y se incluyen conversores en ambos sentidos.
  */
 
-export const ESQUEMA_VERSION = 1
+/**
+ * Versión 2: cada sección guarda `hoja_entera` y cada pieza `puede_rotar`. Ambos
+ * son opcionales para seguir leyendo los esquemas de la versión 1.
+ */
+export const ESQUEMA_VERSION = 2
 
 export const TIPO_HOJA = ['ENTERA', 'MEDIA_LARGA', 'MEDIA_ANCHA'] as const
 export type TipoHoja = (typeof TIPO_HOJA)[number]
@@ -59,7 +63,7 @@ export const corteEsquemaSchema = z.object({
   /** Orden de ejecución, empezando en 1. */
   n: z.number().int().positive(),
   orientacion: z.enum(ORIENTACION_CORTE),
-  /** Distancia en mm desde el borde del sub-tablero. */
+  /** Línea central del corte, en mm desde el borde de la superficie útil. */
   posicion: z.number().nonnegative(),
   desde: z.number().nonnegative(),
   hasta: z.number().nonnegative(),
@@ -76,6 +80,8 @@ export const piezaEsquemaSchema = z.object({
   w: z.number().positive(),
   h: z.number().positive(),
   rotada: z.boolean(),
+  /** Si el dueño permitió intercambiar largo ↔ ancho al optimizar. */
+  puede_rotar: z.boolean().optional(),
   bordes: bordesEsquemaSchema,
 })
 export type PiezaEsquema = z.infer<typeof piezaEsquemaSchema>
@@ -89,8 +95,16 @@ export const hojaEsquemaSchema = z.object({
 })
 export type HojaEsquema = z.infer<typeof hojaEsquemaSchema>
 
+export const medidasHojaSchema = z.object({
+  largo_mm: z.number().positive(),
+  ancho_mm: z.number().positive(),
+})
+export type MedidasHoja = z.infer<typeof medidasHojaSchema>
+
 export const seccionEsquemaSchema = z.object({
   producto_id: z.number().int().positive(),
+  /** Hoja entera sobre la que se optimizó, aunque solo se hayan usado medias. */
+  hoja_entera: medidasHojaSchema.optional(),
   hojas: z.array(hojaEsquemaSchema),
 })
 export type SeccionEsquema = z.infer<typeof seccionEsquemaSchema>
@@ -100,6 +114,37 @@ export const cintaEsquemaSchema = z.object({
   por_color: z.record(z.string(), z.number().nonnegative()),
 })
 export type CintaEsquema = z.infer<typeof cintaEsquemaSchema>
+
+/**
+ * Medidas de la hoja entera con la que hay que reoptimizar una sección. Las
+ * hojas guardadas pueden ser medias, así que no sirven tal cual. En la versión 1
+ * se toman de una hoja entera, del material si la media coincide con él o, en
+ * último caso, duplicando la media.
+ */
+export function hojaEnteraDeSeccion(
+  seccion: SeccionEsquema,
+  material?: MedidasHoja,
+): MedidasHoja | null {
+  if (seccion.hoja_entera) return seccion.hoja_entera
+
+  const entera = seccion.hojas.find((hoja) => hoja.tipo === 'ENTERA')
+  if (entera) return { largo_mm: entera.largo_mm, ancho_mm: entera.ancho_mm }
+
+  const media = seccion.hojas[0]
+  if (!media) return material ?? null
+
+  const aLoLargo = media.tipo === 'MEDIA_LARGA'
+  if (material) {
+    const largo = aLoLargo ? Math.floor(material.largo_mm / 2) : material.largo_mm
+    const ancho = aLoLargo ? material.ancho_mm : Math.floor(material.ancho_mm / 2)
+    if (media.largo_mm === largo && media.ancho_mm === ancho) return material
+  }
+
+  return {
+    largo_mm: aLoLargo ? media.largo_mm * 2 : media.largo_mm,
+    ancho_mm: aLoLargo ? media.ancho_mm : media.ancho_mm * 2,
+  }
+}
 
 /** Convierte el cálculo de cinta del optimizador al formato persistido. */
 export function cintaAEsquema(metros: MetrosCinta): CintaEsquema {

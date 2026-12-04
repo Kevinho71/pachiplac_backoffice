@@ -238,7 +238,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
         },
       )
       set({
-        resultado: { resultado, calculadoEn: new Date() },
+        resultado: { resultado, opciones, calculadoEn: new Date() },
         estado: 'listo',
         error: null,
       })

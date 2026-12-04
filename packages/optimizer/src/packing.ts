@@ -47,6 +47,7 @@ export function piezaColocada(c: Colocacion): {
   w: number
   h: number
   rotada: boolean
+  puedeRotar: boolean
   bordes: Bordes
 } {
   return {
@@ -57,6 +58,7 @@ export function piezaColocada(c: Colocacion): {
     w: c.w,
     h: c.h,
     rotada: c.rotada,
+    puedeRotar: c.inst.pieza.puedeRotar,
     bordes: c.rotada ? rotarBordes(c.inst.pieza.bordes) : { ...c.inst.pieza.bordes },
   }
 }

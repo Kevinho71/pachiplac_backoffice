@@ -57,6 +57,8 @@ export interface PiezaColocada {
   w: number
   h: number
   rotada: boolean
+  /** Copiado de la pieza pedida, para poder reoptimizar el resultado. */
+  puedeRotar: boolean
   /** Bordes ya rotados a la orientación colocada. */
   bordes: Bordes
 }

@@ -18,7 +18,7 @@ import { PiezasTable } from '@/features/editor/components/PiezasTable'
 import { ResumenPanel } from '@/features/editor/components/ResumenPanel'
 import { ResultadoPanel } from '@/features/editor/components/ResultadoPanel'
 import { useProductos } from '@/features/catalogo/useCatalogo'
-import { construirEsquemaDeSeccion, reconstruirPiezasDeEsquema } from './esquemaVenta'
+import { construirEsquemaDeSeccion, reabrirSeccion } from './esquemaVenta'
 import { useActualizarEsquema, useVenta } from './useVentas'
 
 export function EditarEsquemaVentaPage() {
@@ -46,26 +46,22 @@ export function EditarEsquemaVentaPage() {
       (actual) => actual.producto_id === productoId,
     )
     const producto = productos.data?.find((actual) => actual.id === productoId)
-    const esquemaSeccion: EsquemaCorte | null = seccion
-      ? {
-          version: venta.data.esquema?.version ?? ESQUEMA_VERSION,
-          kerf_mm: venta.data.esquema?.kerf_mm ?? 4,
-          refilado_mm: venta.data.esquema?.refilado_mm ?? 5,
-          modo: venta.data.esquema?.modo ?? 'GUILLOTINA_LIBRE',
-          secciones: [seccion],
-          cinta: { total_m: 0, por_color: {} },
-        }
-      : null
-    const piezas = esquemaSeccion ? reconstruirPiezasDeEsquema(esquemaSeccion) : []
-    const hoja = seccion?.hojas[0]
+    const material = {
+      largo_mm: producto?.lamina?.largo_mm ?? 2750,
+      ancho_mm: producto?.lamina?.ancho_mm ?? 1830,
+    }
+    const { piezas, hojaEntera } = seccion
+      ? reabrirSeccion(seccion, producto?.lamina ? material : undefined)
+      : { piezas: [], hojaEntera: material }
+    const guardado = seccion ? venta.data.esquema : null
 
     cargar(piezas, {
       material: producto?.nombre ?? `Material #${productoId}`,
-      hojaLargoMm: hoja?.largo_mm ?? producto?.lamina?.largo_mm ?? 2750,
-      hojaAnchoMm: hoja?.ancho_mm ?? producto?.lamina?.ancho_mm ?? 1830,
-      kerf: esquemaSeccion?.kerf_mm ?? 4,
-      refiladoMm: esquemaSeccion?.refilado_mm ?? 5,
-      modoCorte: esquemaSeccion?.modo ?? 'GUILLOTINA_LIBRE',
+      hojaLargoMm: (hojaEntera ?? material).largo_mm,
+      hojaAnchoMm: (hojaEntera ?? material).ancho_mm,
+      kerf: guardado?.kerf_mm ?? 4,
+      refiladoMm: guardado?.refilado_mm ?? 5,
+      modoCorte: guardado?.modo ?? 'GUILLOTINA_LIBRE',
       primerCorte: 'AUTO',
     })
     if (piezas.length > 0) {
@@ -75,8 +71,8 @@ export function EditarEsquemaVentaPage() {
 
   const guardar = (): void => {
     setError(null)
-    const corte = useEditor.getState().resultado?.resultado
-    const opciones = useEditor.getState().opciones
+    const calculo = useEditor.getState().resultado
+    const corte = calculo?.resultado
     if (!venta.data) return
     if (!corte || corte.hojas.length === 0) {
       setError('Optimizá el pedido antes de guardar el esquema.')
@@ -87,6 +83,7 @@ export function EditarEsquemaVentaPage() {
       return
     }
 
+    const { opciones } = calculo
     const nuevo = construirEsquemaDeSeccion(corte, opciones, productoId)
     const nuevaSeccion = nuevo.secciones[0]
     if (!nuevaSeccion) {
