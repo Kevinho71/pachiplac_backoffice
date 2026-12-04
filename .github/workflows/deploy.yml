@@ -2,6 +2,9 @@ name: Deploy AWS
 
 # Despliegue manual (no corre en cada push). Requiere configurar una vez:
 #   Secrets:  AWS_DEPLOY_ROLE_ARN (rol OIDC con permisos de ECR, S3, CloudFront)
+#             DATABASE_URL (la de RDS, para aplicar las migraciones). La base
+#             debe aceptar conexiones desde el runner; si RDS es privada, usar
+#             un runner dentro de la VPC.
 #   Vars:     AWS_REGION, AWS_ACCOUNT_ID, ECR_REPOSITORY, S3_BUCKET,
 #             CLOUDFRONT_DISTRIBUTION_ID, VITE_API_URL
 #
@@ -62,10 +65,27 @@ jobs:
             | docker login --username AWS --password-stdin \
               "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
 
-      - name: Build y push del backend
+      - name: Build del backend
         run: |
           IMAGE="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$GITHUB_SHA"
           docker build -f backend/Dockerfile -t "$IMAGE" .
+
+      # Después de compilar y antes de publicar la imagen: App Runner despliega
+      # al recibirla, así que el esquema ya tiene que estar actualizado. Si la
+      # migración falla, no se publica nada.
+      - name: Aplicar migraciones de base de datos
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Falta el secreto DATABASE_URL en el entorno production"
+            exit 1
+          fi
+          pnpm --filter @pachiplac/backend exec prisma migrate deploy
+
+      - name: Push del backend
+        run: |
+          IMAGE="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$GITHUB_SHA"
           docker tag "$IMAGE" "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:latest"
           docker push "$IMAGE"
           docker push "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:latest"
