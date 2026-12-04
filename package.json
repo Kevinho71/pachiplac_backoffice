@@ -14,6 +14,8 @@
     "test:watch": "vitest",
     "pretest:coverage": "pnpm --filter @pachiplac/backend prisma:generate",
     "test:coverage": "vitest run --coverage",
+    "pretest:integration": "pnpm --filter @pachiplac/backend prisma:generate && pnpm build:shared",
+    "test:integration": "vitest run -c vitest.integration.config.ts",
     "typecheck": "pnpm -r --if-present typecheck",
     "build:shared": "pnpm --filter @pachiplac/shared build",
     "build:backend": "pnpm --filter @pachiplac/shared build && pnpm --filter @pachiplac/backend build",
