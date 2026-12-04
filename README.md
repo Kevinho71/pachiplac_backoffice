@@ -30,6 +30,7 @@ Documentación de referencia: [`docs/especificaciones.md`](docs/especificaciones
 corepack enable pnpm
 pnpm install
 docker compose up -d
+pnpm --filter @pachiplac/backend exec prisma migrate deploy
 pnpm dev:backend    # compila @pachiplac/shared y levanta la API en :3000
 pnpm dev:frontend   # editor, catálogo e inventario en :5173
 pnpm test
@@ -102,9 +103,10 @@ API pública: `optimizar(piezas, hojas, opciones)` y `validarHoja(hoja, opciones
 - **Media hoja**: si el llamador solo entrega la hoja entera, se derivan las dos medias
   hojas (a lo largo y a lo ancho); además, cada hoja entera se intenta bajar a media al
   final.
+- **Cortes**: la secuencia separa las piezas entre sí y del sobrante; de ella sale el retazo.
 - **Objetivos**, en orden: menor `totalMedias`, mayor `retazoMayor`, menos cortes.
-- **Búsqueda** multiorden con semilla (`semilla`) y presupuesto de tiempo (`tiempoMaxMs`),
-  así que es reproducible.
+- **Búsqueda** multiorden con una lista fija de intentos y semilla (`semilla`): el mismo pedido
+  da siempre el mismo resultado.
 - **Coordenadas**: mm enteros, relativos a la superficie útil (la hoja menos el refilado).
   Los cortes usan coordenadas absolutas de esa superficie (`posicion` desde el borde
   izquierdo o superior; `desde`/`hasta` es el tramo que recorre).
@@ -135,7 +137,7 @@ memoria, se optimiza y se imprime.
 - Tabla de piezas editable (largo, ancho, cantidad, rotación y cinta por lado con
   color independiente). El alta rápida usa `react-hook-form` + `zod`.
 - Hoja configurable (presets de melamina/ventas o medida personalizada), kerf,
-  refilado opcional, modo de corte y opciones avanzadas (tiempo y semilla).
+  refilado opcional, modo de corte y opciones avanzadas (semilla).
 - **Optimizador en Web Worker** con Comlink: la interfaz no se congela.
 - Dibujo **SVG** a escala real (mm) con la secuencia numerada de cortes, la línea
   de cinta en cada lado y el resumen de cinta por color.

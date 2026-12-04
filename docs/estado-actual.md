@@ -22,54 +22,53 @@ Línea base: 126 pruebas en 19 archivos, `typecheck` y `lint` sin errores.
 | 6 PWA, CI y AWS | PWA y CI listos; falta ejecutar el despliegue |
 | 7 Importación por foto | Pendiente |
 
+## Refactorización de diciembre de 2026
+
+Cinco ramas encadenadas, en este orden:
+
+| Rama | Contenido |
+|---|---|
+| `fix/esquema-media-hoja-y-cortes` | Cobro de media hoja al reabrir, cortes de recorte, "no rotar" |
+| `refactor/contrato-esquema` | Tipos y cálculos del esquema solo en `packages/shared` |
+| `refactor/motor-cortes` | Retazos y orden de cortes salen de la secuencia; sin límite por tiempo |
+| `fix/backend-ventas` | Validación de esquemas, `VentasService` dividido, cinta colocada por columna |
+| `refactor/front-esquema-venta` | Editor de ventas unificado y separado del editor libre |
+
 ## Defectos
 
-### Corregidos en `fix/esquema-media-hoja-y-cortes`
+Corregidos en esas ramas: los diez detectados en el análisis inicial (media hoja, cortes
+incompletos, "no rotar", backend sin validar, cinta por nombre, numeración concurrente, recálculo
+al quitar secciones, elección de media, resultados no reproducibles, retazo incoherente) y los
+hallados después (resultado guardado tras editar las piezas, secciones repetidas de un material,
+lámina cobrada al quitar una sección del borrador).
 
-1. Reabrir un esquema de media hoja duplicaba las medias cobradas.
-2. La secuencia de cortes no recortaba el sobrante (una pieza sola daba 0 cortes).
-3. Al reabrir un esquema se perdía la prohibición de rotar.
+### Decisiones tomadas, por confirmar
 
-El JSON del esquema pasa a versión 2 (`hoja_entera` por sección, `puede_rotar` por pieza). Las
-ventas guardadas en versión 1 conservan su secuencia de cortes incompleta hasta reoptimizarlas, no
-recuperan `puede_rotar`, y si ya se re-guardaron con el defecto 1 hay que revisarlas a mano.
+- Si el nuevo total de un esquema queda por debajo de lo ya cobrado, el cambio se rechaza.
+- Se quitó la opción "Tiempo de búsqueda" del editor (la búsqueda completa tarda ~1 s con 400
+  piezas en el equipo de desarrollo). La especificación §6 todavía menciona `tiempoMaxMs`.
 
-### Vistos en el código, sin prueba que los reproduzca
+### Datos anteriores
 
-4. El backend no usa `@pachiplac/optimizer`: acepta posiciones y tipo de hoja enviados por el
-   cliente sin validar la guillotina (la especificación §6 pide validar y recalcular).
-5. La cinta colocada se identifica por el nombre del producto; renombrarlo rompe el cobro.
-6. El número de nota es `max + 1`: dos altas simultáneas chocan con la restricción única.
-7. `actualizarEsquema` no quita ni ajusta la lámina de una sección eliminada, y si el nuevo total
-   queda por debajo de lo pagado, la diferencia se pierde (saldo 0).
-8. `bajarAMedia` se queda con la última media que sirve, no con la de mayor retazo.
-9. La búsqueda se corta por tiempo, así que la misma semilla puede dar resultados distintos en
-   equipos distintos.
-10. El retazo mayor sale de los huecos del empaquetado y los cortes se reconstruyen aparte; pueden
-    no coincidir. Falta comprobar también que `DOS_ETAPAS` y `primerCorte` se respeten en la
-    secuencia.
+- El esquema JSON pasa a versión 2. Las secciones de versión 1 se pueden abrir y se aceptan sin
+  cambios; para modificarlas hay que reoptimizarlas. Conservan sus cortes incompletos.
+- Las ventas de media hoja re-guardadas con el defecto de cobro deben revisarse a mano.
 
-## Deuda de diseño
+### Sin verificar
 
-- Metros de cinta desde piezas colocadas: repetido en backend y en varios puntos del frontend.
-- Total de medias: repetido en backend y frontend.
-- Tipos de hoja, modo y corte: definidos en `shared` y en `optimizer`.
-- `EsquemaVentaPage` y `EditarEsquemaVentaPage` comparten casi toda la lógica y la vista.
-- El editor libre y el de ventas comparten un mismo store global.
-- Editar piezas u opciones no invalida el resultado ya calculado: se puede guardar un esquema
-  que no corresponde a lo que se ve en la tabla.
-- `VentasService` (unas 600 líneas) mezcla precios, recálculo, numeración, impresión y mapeo.
-- Varios contratos de `packages/shared/src/dto` no se usan en backend ni frontend.
+- La migración `20261204000000_producto_es_cinta_colocada` no se aplicó a ninguna base real.
+  Hay que aplicarla (`prisma migrate deploy`) **antes** de desplegar este código; el flujo de
+  despliegue no la ejecuta.
+- El bloqueo `FOR UPDATE` y las pantallas de venta no se probaron con base de datos ni navegador.
+- El orden de los cortes no lo revisó todavía quien opera la sierra.
 
-## Plan propuesto
+## Pendiente
 
-Cada etapa en su rama, con PR contra `development`.
-
-1. **Hecho:** corregir los defectos 1 a 3.
-2. **Contrato único:** tipos y funciones de esquema (construir, reconstruir, cinta, medias) en
-   `packages/shared`.
-3. **Motor:** el empaquetado produce el árbol de cortes y de él salen secuencia y retazo; búsqueda
-   acotada por número de intentos.
-4. **Backend:** validar el esquema con el optimizador, dividir `VentasService` y corregir los
-   defectos 5 a 7 (el 5 requiere migración).
-5. **Frontend:** un solo flujo de edición de esquema y estado separado del editor libre.
+- `DOS_ETAPAS` gasta bastante más material que `GUILLOTINA_LIBRE` en pedidos de medidas variadas
+  (93 contra 46 medias en una prueba aleatoria de 400 piezas): cada tira admite un solo ancho.
+- Reemplazar los fixtures por trabajos reales del dueño.
+- Mover piezas entre hojas y fijar posiciones.
+- Pruebas de integración contra PostgreSQL.
+- Eliminar los contratos sin uso de `packages/shared/src/dto` (los de venta ya están marcados
+  `@deprecated`).
+- Despliegue AWS e importación por foto.
