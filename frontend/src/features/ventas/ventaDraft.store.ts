@@ -1,11 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-import type {
-  EditorVentaContexto,
-  ItemVentaDraft,
-  SeccionEsquemaDraft,
-} from './tipos'
+import type { EditorVentaContexto, ItemVentaDraft, SeccionEsquemaDraft } from './tipos'
 
 interface VentaDraftState {
   clienteId: number | null
@@ -62,6 +58,22 @@ function estadoInicial(): CamposVenta & {
   }
 }
 
+/** La cantidad de una lámina con cortes es la suma de las medias de sus secciones. */
+function ajustarLamina(
+  items: ItemVentaDraft[],
+  secciones: SeccionEsquemaDraft[],
+  productoId: number,
+): ItemVentaDraft[] {
+  const medias = secciones
+    .filter((seccion) => seccion.producto_id === productoId)
+    .reduce((total, seccion) => total + seccion.total_medias, 0)
+  return medias === 0
+    ? items.filter((item) => item.producto_id !== productoId)
+    : items.map((item) =>
+        item.producto_id === productoId ? { ...item, cantidad: medias.toFixed(2) } : item,
+      )
+}
+
 export const useVentaDraft = create<VentaDraftState>()(
   persist(
     (set) => ({
@@ -79,21 +91,24 @@ export const useVentaDraft = create<VentaDraftState>()(
           items: state.items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
         })),
 
-      removeItem: (id) =>
-        set((state) => ({ items: state.items.filter((item) => item.id !== id) })),
+      removeItem: (id) => set((state) => ({ items: state.items.filter((item) => item.id !== id) })),
 
       upsertSeccion: (seccion) =>
         set((state) => {
           const existe = state.secciones.some((actual) => actual.id === seccion.id)
-          return {
-            secciones: existe
-              ? state.secciones.map((actual) => (actual.id === seccion.id ? seccion : actual))
-              : [...state.secciones, seccion],
-          }
+          const secciones = existe
+            ? state.secciones.map((actual) => (actual.id === seccion.id ? seccion : actual))
+            : [...state.secciones, seccion]
+          return { secciones, items: ajustarLamina(state.items, secciones, seccion.producto_id) }
         }),
 
       removeSeccion: (id) =>
-        set((state) => ({ secciones: state.secciones.filter((seccion) => seccion.id !== id) })),
+        set((state) => {
+          const quitada = state.secciones.find((seccion) => seccion.id === id)
+          if (!quitada) return state
+          const secciones = state.secciones.filter((seccion) => seccion.id !== id)
+          return { secciones, items: ajustarLamina(state.items, secciones, quitada.producto_id) }
+        }),
 
       setEditor: (contexto) => set({ editor: contexto }),
 

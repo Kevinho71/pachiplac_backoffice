@@ -31,7 +31,8 @@ export type EstadoOptimizacion = 'inactivo' | 'calculando' | 'listo' | 'error'
 
 export interface ResultadoEditor {
   resultado: ResultadoOptimizacion
-  /** Opciones con las que se calculó; son las que se deben guardar. */
+  /** Piezas y opciones con las que se calculó; son las que se deben guardar. */
+  piezas: readonly PiezaEditor[]
   opciones: OpcionesEditor
   /** Momento en que se calculó, para mostrar frescura. */
   calculadoEn: Date

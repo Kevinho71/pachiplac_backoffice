@@ -1,19 +1,20 @@
 import { useState } from 'react'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Checkbox } from '@/components/ui/checkbox'
-import { useEditor } from '../editor.store'
+import { resultadoVigente, useEditor } from '../editor.store'
 import { HojaCard } from './HojaCard'
 
 /** Lista de hojas resultantes, con controles de dibujo (cortes y etiquetas). */
 export function ResultadoPanel() {
   const resultado = useEditor((state) => state.resultado)
-  const refiladoMm = useEditor((state) => state.opciones.refiladoMm)
+  const vigente = useEditor(resultadoVigente)
   const [mostrarCortes, setMostrarCortes] = useState(true)
   const [mostrarEtiquetas, setMostrarEtiquetas] = useState(true)
 
   if (!resultado || resultado.resultado.hojas.length === 0) return null
 
-  const { resultado: corte } = resultado
+  const { resultado: corte, opciones } = resultado
 
   return (
     <section className="space-y-4" aria-label="Hojas de corte">
@@ -42,6 +43,14 @@ export function ResultadoPanel() {
         </div>
       </div>
 
+      {vigente ? null : (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Cambiaste piezas u opciones: este esquema es el anterior. Volvé a optimizar.
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className="grid gap-4">
         {corte.hojas.map((hoja, indice) => (
           <HojaCard
@@ -49,7 +58,7 @@ export function ResultadoPanel() {
             hoja={hoja}
             indice={indice}
             total={corte.hojas.length}
-            refiladoMm={refiladoMm}
+            refiladoMm={opciones.refiladoMm}
             mostrarCortes={mostrarCortes}
             mostrarEtiquetas={mostrarEtiquetas}
           />

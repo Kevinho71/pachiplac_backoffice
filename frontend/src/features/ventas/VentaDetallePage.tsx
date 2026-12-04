@@ -214,7 +214,7 @@ export function VentaDetallePage() {
             <CardContent className="space-y-3">
               {detalle.esquema ? (
                 <>
-                  {detalle.esquema.secciones.map((seccion) => {
+                  {detalle.esquema.secciones.map((seccion, posicion) => {
                     const producto = productoPorId.get(seccion.producto_id)
                     const hojas = seccion.hojas.length
                     const medias = seccion.hojas.reduce(
@@ -223,7 +223,7 @@ export function VentaDetallePage() {
                     )
                     return (
                       <div
-                        key={`${seccion.producto_id}-${hojas}`}
+                        key={`${seccion.producto_id}-${posicion}`}
                         className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2"
                       >
                         <div>
@@ -235,7 +235,7 @@ export function VentaDetallePage() {
                           </p>
                         </div>
                         <Link
-                          to={`/ventas/${detalle.orden_venta}/esquema?productoId=${seccion.producto_id}`}
+                          to={`/ventas/${detalle.orden_venta}/esquema?productoId=${seccion.producto_id}&seccion=${posicion}`}
                           className={buttonVariants({ variant: 'ghost', size: 'sm' })}
                         >
                           <Pencil aria-hidden="true" className="h-3.5 w-3.5" />

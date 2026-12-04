@@ -122,6 +122,27 @@ export function combinarSecciones(secciones: readonly SeccionEsquemaDraft[]): Es
   return combinarEsquemas(secciones.map((seccion) => seccion.esquema))
 }
 
+/**
+ * Devuelve el esquema de la venta con la sección `indice` reemplazada por la
+ * recién optimizada, o agregada si `indice` es -1. Las demás conservan su
+ * sierra y refilado.
+ */
+export function reemplazarSeccion(
+  actual: EsquemaCorte | null,
+  indice: number,
+  nuevo: EsquemaCorte,
+): EsquemaCorte | null {
+  if (!actual) return combinarEsquemas([nuevo])
+  const heredar = (seccion: SeccionEsquema): SeccionEsquema => ({
+    ...seccion,
+    kerf_mm: seccion.kerf_mm ?? actual.kerf_mm,
+    refilado_mm: seccion.refilado_mm ?? actual.refilado_mm,
+  })
+  const secciones = actual.secciones.map(heredar)
+  secciones.splice(indice < 0 ? secciones.length : indice, indice < 0 ? 0 : 1, ...nuevo.secciones)
+  return combinarEsquemas([{ ...nuevo, modo: actual.modo, secciones }])
+}
+
 /** Adapta una hoja persistida al tipo que dibuja `EsquemaSvg`. */
 export function hojaEsquemaParaSvg(hoja: HojaEsquema): HojaResultado {
   const areaPiezas = hoja.piezas.reduce((total, pieza) => total + pieza.w * pieza.h, 0)

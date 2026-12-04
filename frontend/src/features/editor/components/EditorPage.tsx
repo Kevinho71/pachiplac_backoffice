@@ -7,9 +7,10 @@ import { PiezasTable } from './PiezasTable'
 import { PrintView } from './PrintView'
 import { ResumenPanel } from './ResumenPanel'
 import { ResultadoPanel } from './ResultadoPanel'
-import { useEditor } from '../editor.store'
+import { useEditor, useEditorStore } from '../editor.store'
 
 export function EditorPage() {
+  const store = useEditorStore()
   const estado = useEditor((state) => state.estado)
   const resultado = useEditor((state) => state.resultado)
   const opciones = useEditor((state) => state.opciones)
@@ -24,10 +25,10 @@ export function EditorPage() {
   useEffect(() => {
     if (autoOptimizado.current) return
     autoOptimizado.current = true
-    if (useEditor.getState().estado === 'inactivo') {
+    if (store.getState().estado === 'inactivo') {
       void optimizar()
     }
-  }, [optimizar])
+  }, [optimizar, store])
 
   return (
     <div>
