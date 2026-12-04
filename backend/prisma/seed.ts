@@ -34,8 +34,8 @@ const SUCURSALES = [
  * metro. Son sólo valores de arranque: el dueño los cambia desde la app.
  */
 const PRODUCTOS_CINTA = [
-  { nombre: 'Cinta de canto colocada', precio: '3.00' },
-  { nombre: 'Cinta de canto suelta', precio: '1.50' },
+  { nombre: 'Cinta de canto colocada', precio: '3.00', colocada: true },
+  { nombre: 'Cinta de canto suelta', precio: '1.50', colocada: false },
 ] as const
 
 const CATEGORIA_CINTA = Categoria.CINTA
@@ -81,9 +81,15 @@ async function asegurarProductoCinta(
   prisma: PrismaClient,
   sucursalId: number,
   nombre: string,
+  colocada: boolean,
 ): Promise<{ id: number; creado: boolean }> {
+  // Si el dueño renombró la cinta colocada, se la reconoce por la marca.
   const existente = await prisma.producto.findFirst({
-    where: { sucursalId, categoria: CATEGORIA_CINTA, nombre },
+    where: {
+      sucursalId,
+      categoria: CATEGORIA_CINTA,
+      ...(colocada ? { OR: [{ esCintaColocada: true }, { nombre }] } : { nombre }),
+    },
     select: { id: true },
   })
   if (existente) {
@@ -98,6 +104,7 @@ async function asegurarProductoCinta(
       unidadVenta: UNIDAD_METRO,
       unidadesPorCompra: 1,
       controlaStock: false,
+      esCintaColocada: colocada,
     },
     select: { id: true },
   })
@@ -144,7 +151,12 @@ async function seed(prisma: PrismaClient): Promise<Resumen> {
     }
 
     for (const producto of PRODUCTOS_CINTA) {
-      const productoCinta = await asegurarProductoCinta(prisma, sucursal.id, producto.nombre)
+      const productoCinta = await asegurarProductoCinta(
+        prisma,
+        sucursal.id,
+        producto.nombre,
+        producto.colocada,
+      )
       resumen[productoCinta.creado ? 'productosCreados' : 'productosExistentes'] += 1
       console.log(
         `${productoCinta.creado ? 'Producto creado' : 'Producto ya existía'}: ` +

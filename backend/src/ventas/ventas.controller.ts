@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Put,
@@ -55,41 +56,44 @@ export class VentasController {
   @Get(':id/imprimir')
   imprimir(
     @SucursalRequerida() sucursalId: number,
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Query(new ZodValidationPipe(documentoQuerySchema)) query: DocumentoQuery,
   ): Promise<DocumentoImpresion> {
-    return this.ventas.documentoImpresion(sucursalId, Number(id), query.tipo)
+    return this.ventas.documentoImpresion(sucursalId, id, query.tipo)
   }
 
   @Get(':id')
-  obtener(@SucursalRequerida() sucursalId: number, @Param('id') id: string): Promise<VentaDetalle> {
-    return this.ventas.obtener(sucursalId, Number(id))
+  obtener(
+    @SucursalRequerida() sucursalId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<VentaDetalle> {
+    return this.ventas.obtener(sucursalId, id)
   }
 
   @Patch(':id/saldo')
   actualizarSaldo(
     @SucursalRequerida() sucursalId: number,
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body(new ZodValidationPipe(actualizarSaldoSchema)) body: ActualizarSaldoInput,
   ): Promise<VentaDetalle> {
-    return this.ventas.actualizarSaldo(sucursalId, Number(id), body)
+    return this.ventas.actualizarSaldo(sucursalId, id, body)
   }
 
   @Patch(':id/entregado')
   actualizarEntregado(
     @SucursalRequerida() sucursalId: number,
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body(new ZodValidationPipe(actualizarEntregadoSchema)) body: ActualizarEntregadoInput,
   ): Promise<VentaDetalle> {
-    return this.ventas.actualizarEntregado(sucursalId, Number(id), body)
+    return this.ventas.actualizarEntregado(sucursalId, id, body)
   }
 
   @Put(':id/esquema')
   actualizarEsquema(
     @SucursalRequerida() sucursalId: number,
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body(new ZodValidationPipe(actualizarEsquemaSchema)) body: ActualizarEsquemaInput,
   ): Promise<VentaDetalle> {
-    return this.ventas.actualizarEsquema(sucursalId, Number(id), body)
+    return this.ventas.actualizarEsquema(sucursalId, id, body)
   }
 }

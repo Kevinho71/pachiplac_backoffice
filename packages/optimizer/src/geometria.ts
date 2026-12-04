@@ -10,19 +10,6 @@ export interface Dimensiones {
   h: number
 }
 
-export function seSolapan(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-}
-
-export function contiene(contenedor: Rect, interior: Rect): boolean {
-  return (
-    interior.x >= contenedor.x &&
-    interior.y >= contenedor.y &&
-    interior.x + interior.w <= contenedor.x + contenedor.w &&
-    interior.y + interior.h <= contenedor.y + contenedor.h
-  )
-}
-
 /** Generador pseudoaleatorio reproducible (mulberry32). */
 export function crearRng(semilla: number): () => number {
   let estado = semilla >>> 0

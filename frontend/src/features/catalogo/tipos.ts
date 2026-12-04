@@ -10,6 +10,7 @@ export interface ProductoDetalle {
   unidades_por_compra: number
   controla_stock: boolean
   activo: boolean
+  es_cinta_colocada: boolean
   lamina: Lamina | null
   precio_vigente: string | null
   stock: number | null

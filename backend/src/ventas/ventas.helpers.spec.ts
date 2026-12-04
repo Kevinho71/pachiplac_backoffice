@@ -6,7 +6,6 @@ import {
   ajusteDeVenta,
   autorizaCorte,
   calcularCintaDeEsquema,
-  esCintaColocada,
   esquemaCanonico,
   montoConAjuste,
   saldoTrasAbono,
@@ -58,12 +57,6 @@ function esquemaBase(): EsquemaCorte {
 }
 
 describe('ventas.helpers — cinta y esquema', () => {
-  it('detecta el producto de cinta colocada por nombre, sin acentos', () => {
-    expect(esCintaColocada('Cinta de canto colocada')).toBe(true)
-    expect(esCintaColocada('CINTA COLOCADA')).toBe(true)
-    expect(esCintaColocada('Cinta de canto suelta')).toBe(false)
-  })
-
   it('recalcula los metros de cinta desde las piezas, no desde el JSON', () => {
     const metros = calcularCintaDeEsquema(esquemaBase())
     // p1: sup (largo 800) + der (ancho 400) = 1200 mm
