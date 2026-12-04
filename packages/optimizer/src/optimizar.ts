@@ -265,7 +265,6 @@ export function optimizar(
   const opts = resolverOpciones(opciones)
   const tipos = resolverTipos(hojas, opts.refilado_mm)
   const instancias = expandirPiezas(piezas)
-  const metrosCinta = calcularMetrosCinta(piezas)
 
   const noCaben = new Set<string>()
   const aptas: Instancia[] = []
@@ -273,6 +272,8 @@ export function optimizar(
     if (cabeEnAlgunaHoja(inst.pieza, tipos)) aptas.push(inst)
     else noCaben.add(inst.pieza.id)
   }
+  // Solo se cobra la cinta de lo que efectivamente se corta.
+  const metrosCinta = calcularMetrosCinta(piezas.filter((pieza) => !noCaben.has(pieza.id)))
 
   if (aptas.length === 0) {
     return { hojas: [], totalMedias: 0, metrosCinta, noCaben: [...noCaben] }
