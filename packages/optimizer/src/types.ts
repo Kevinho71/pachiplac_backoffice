@@ -1,6 +1,19 @@
-import type { Bordes, Lado } from '@pachiplac/shared'
+import type {
+  Bordes,
+  CorteEsquema,
+  Lado,
+  ModoCorte,
+  TipoHoja,
+} from '@pachiplac/shared'
 
-export type { Bordes, Lado }
+export type { Bordes, Lado, ModoCorte, TipoHoja }
+
+/**
+ * Corte de sierra, igual al que se persiste: `n` es el orden de ejecución,
+ * `posicion` la línea central desde el borde de la superficie útil y
+ * `desde`/`hasta` el tramo que recorre, todo en mm.
+ */
+export type Corte = CorteEsquema
 
 /** Pieza pedida por el cliente (contrato 6.1). Medidas en mm. */
 export interface PiezaEntrada {
@@ -17,8 +30,6 @@ export interface PiezaEntrada {
   bordes: Bordes
 }
 
-export type TipoHoja = 'ENTERA' | 'MEDIA_LARGA' | 'MEDIA_ANCHA'
-
 export interface HojaDisponible {
   tipo: TipoHoja
   /** mm */
@@ -29,7 +40,6 @@ export interface HojaDisponible {
   costoMedias: number
 }
 
-export type ModoCorte = 'DOS_ETAPAS' | 'GUILLOTINA_LIBRE'
 export type PrimerCorte = 'VERTICAL' | 'HORIZONTAL' | 'AUTO'
 
 export interface OpcionesOptimizacion {
@@ -61,21 +71,6 @@ export interface PiezaColocada {
   puedeRotar: boolean
   /** Bordes ya rotados a la orientación colocada. */
   bordes: Bordes
-}
-
-export interface Corte {
-  /** Orden de ejecución, empezando en 1. */
-  n: number
-  orientacion: 'V' | 'H'
-  /**
-   * Distancia en mm desde el borde izquierdo (`V`) o superior (`H`) de la
-   * superficie útil de la hoja.
-   */
-  posicion: number
-  /** Inicio del tramo que recorre el corte, mm. */
-  desde: number
-  /** Fin del tramo que recorre el corte, mm. */
-  hasta: number
 }
 
 export interface Retazo {

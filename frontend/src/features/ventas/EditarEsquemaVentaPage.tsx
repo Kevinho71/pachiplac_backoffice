@@ -3,11 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Check, Loader2 } from 'lucide-react'
 
 import {
-  ESQUEMA_VERSION,
-  calcularMetrosCinta,
-  cintaAEsquema,
-  bordesAOptimizador,
-  type EsquemaCorte,
+  combinarEsquemas,
 } from '@pachiplac/shared'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -53,14 +49,20 @@ export function EditarEsquemaVentaPage() {
     const { piezas, hojaEntera } = seccion
       ? reabrirSeccion(seccion, producto?.lamina ? material : undefined)
       : { piezas: [], hojaEntera: material }
-    const guardado = seccion ? venta.data.esquema : null
+    const guardado = seccion
+      ? {
+          kerf: seccion.kerf_mm ?? venta.data.esquema?.kerf_mm,
+          refiladoMm: seccion.refilado_mm ?? venta.data.esquema?.refilado_mm,
+          modo: venta.data.esquema?.modo,
+        }
+      : null
 
     cargar(piezas, {
       material: producto?.nombre ?? `Material #${productoId}`,
       hojaLargoMm: (hojaEntera ?? material).largo_mm,
       hojaAnchoMm: (hojaEntera ?? material).ancho_mm,
-      kerf: guardado?.kerf_mm ?? 4,
-      refiladoMm: guardado?.refilado_mm ?? 5,
+      kerf: guardado?.kerf ?? 4,
+      refiladoMm: guardado?.refiladoMm ?? 5,
       modoCorte: guardado?.modo ?? 'GUILLOTINA_LIBRE',
       primerCorte: 'AUTO',
     })
@@ -100,25 +102,11 @@ export function EditarEsquemaVentaPage() {
         : [...actual.secciones, nuevaSeccion]
       : [nuevaSeccion]
 
-    const todasLasPiezas = secciones.flatMap((seccion) =>
-      seccion.hojas.flatMap((hoja) =>
-        hoja.piezas.map((pieza) => ({
-          largo: pieza.w,
-          ancho: pieza.h,
-          cantidad: 1,
-          bordes: bordesAOptimizador(pieza.bordes),
-        })),
-      ),
-    )
-
-    const esquema: EsquemaCorte = {
-      version: ESQUEMA_VERSION,
-      kerf_mm: opciones.kerf,
-      refilado_mm: opciones.refiladoMm,
-      modo: opciones.modoCorte,
-      secciones,
-      cinta: cintaAEsquema(calcularMetrosCinta(todasLasPiezas)),
-    }
+    // Las secciones que no se tocaron conservan su sierra y refilado.
+    const esquema = combinarEsquemas([
+      ...(actual ? [{ ...actual, secciones }] : [{ ...nuevo, secciones }]),
+    ])
+    if (!esquema) return
 
     actualizar.mutate(esquema, {
       onSuccess: () => {

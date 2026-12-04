@@ -12,6 +12,7 @@ import { fechaHoraSchema, idSchema } from './common'
  * lo asigna el backend en la transacción (sección 7), por eso `numero` es opcional
  * en la entrada: si se envía, se ignora en favor del siguiente número.
  */
+/** @deprecated Sin uso. El contrato vigente está en `backend/src/ventas/dto.ts`. */
 export const ventaInputSchema = z
   .object({
     numero: z.number().int().positive().optional(),
@@ -44,20 +45,24 @@ export const ventaInputSchema = z
   })
 
 /** Registro de un abono: resta del saldo actual (sección 5.5). */
+/** @deprecated Sin uso. El contrato vigente está en `backend/src/ventas/dto.ts`. */
 export const ventaSaldoSchema = z.object({
   saldo: dineroSchema,
 })
 
 /** Marcar la venta como entregada. */
+/** @deprecated Sin uso. El contrato vigente está en `backend/src/ventas/dto.ts`. */
 export const ventaEntregadoSchema = z.object({
   entregado: z.boolean(),
 })
 
 /** Reemplazar el esquema de cortes (recalcula ítems y total). */
+/** @deprecated Sin uso. El contrato vigente está en `backend/src/ventas/dto.ts`. */
 export const ventaEsquemaSchema = z.object({
   esquema: esquemaCorteSchema.nullable(),
 })
 
+/** @deprecated Sin uso. El contrato vigente está en `backend/src/ventas/dto.ts`. */
 export const ventaSchema = z.object({
   orden_venta: idSchema,
   sucursal_id: idSchema,

@@ -3,8 +3,10 @@ import {
   LADOS,
   bordesAOptimizador,
   bordesDesdeOptimizador,
-  calcularMetrosCinta,
   cintaAEsquema,
+  cintaDePiezas,
+  combinarEsquemas,
+  mediasDeHojas,
   hojaEnteraDeSeccion,
   rotarBordes,
   type EsquemaCorte,
@@ -40,6 +42,8 @@ export function construirEsquemaDeSeccion(
     secciones: [
       {
         producto_id: productoId,
+        kerf_mm: opciones.kerf,
+        refilado_mm: opciones.refiladoMm,
         // Mismo redondeo con el que el editor entrega la hoja al optimizador.
         hoja_entera: {
           largo_mm: Math.round(opciones.hojaLargoMm),
@@ -115,31 +119,7 @@ export function reabrirSeccion(seccion: SeccionEsquema, material?: MedidasHoja) 
 
 /** Suma las secciones de una venta en un único JSON (el que se persiste). */
 export function combinarSecciones(secciones: readonly SeccionEsquemaDraft[]): EsquemaCorte | null {
-  if (secciones.length === 0) return null
-  const base = secciones[0]?.esquema
-  if (!base) return null
-
-  const todasLasPiezas = secciones.flatMap((seccion) =>
-    seccion.esquema.secciones.flatMap((bloque) =>
-      bloque.hojas.flatMap((hoja) =>
-        hoja.piezas.map((pieza) => ({
-          largo: pieza.w,
-          ancho: pieza.h,
-          cantidad: 1,
-          bordes: bordesAOptimizador(pieza.bordes),
-        })),
-      ),
-    ),
-  )
-
-  return {
-    version: base.version,
-    kerf_mm: base.kerf_mm,
-    refilado_mm: base.refilado_mm,
-    modo: base.modo,
-    secciones: secciones.flatMap((seccion) => seccion.esquema.secciones),
-    cinta: cintaAEsquema(calcularMetrosCinta(todasLasPiezas)),
-  }
+  return combinarEsquemas(secciones.map((seccion) => seccion.esquema))
 }
 
 /** Adapta una hoja persistida al tipo que dibuja `EsquemaSvg`. */
@@ -169,22 +149,10 @@ export function hojaEsquemaParaSvg(hoja: HojaEsquema): HojaResultado {
 
 /** Metros de cinta de una hoja persistida, con la función compartida (5.9). */
 export function cintaDeHojaEsquema(hoja: HojaEsquema) {
-  return calcularMetrosCinta(
-    hoja.piezas.map((pieza) => ({
-      largo: pieza.w,
-      ancho: pieza.h,
-      cantidad: 1,
-      bordes: bordesAOptimizador(pieza.bordes),
-    })),
-  )
+  return cintaDePiezas(hoja.piezas)
 }
 
 /** Total de medias hojas (costo) de un esquema, usado al rotular la sección. */
 export function totalMediasDeEsquema(esquema: EsquemaCorte): number {
-  return esquema.secciones.reduce(
-    (total, seccion) =>
-      total +
-      seccion.hojas.reduce((suma, hoja) => suma + (hoja.tipo === 'ENTERA' ? 2 : 1), 0),
-    0,
-  )
+  return mediasDeHojas(esquema.secciones.flatMap((seccion) => seccion.hojas))
 }

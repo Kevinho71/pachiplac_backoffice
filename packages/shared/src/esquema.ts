@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-import type { MetrosCinta } from './cinta'
-import { LADOS, type Bordes } from './lados'
+import { calcularMetrosCinta, type MetrosCinta } from './cinta'
+import { LADOS, type Bordes, type Lado } from './lados'
 
 /**
  * Contratos del **esquema de cortes** que se guarda en `ventas.esquema` (sección 8
@@ -105,6 +105,9 @@ export const seccionEsquemaSchema = z.object({
   producto_id: z.number().int().positive(),
   /** Hoja entera sobre la que se optimizó, aunque solo se hayan usado medias. */
   hoja_entera: medidasHojaSchema.optional(),
+  /** Sierra y refilado de esta sección; si faltan valen los del esquema. */
+  kerf_mm: z.number().nonnegative().optional(),
+  refilado_mm: z.number().nonnegative().optional(),
   hojas: z.array(hojaEsquemaSchema),
 })
 export type SeccionEsquema = z.infer<typeof seccionEsquemaSchema>
@@ -114,6 +117,63 @@ export const cintaEsquemaSchema = z.object({
   por_color: z.record(z.string(), z.number().nonnegative()),
 })
 export type CintaEsquema = z.infer<typeof cintaEsquemaSchema>
+
+/** Pieza ya colocada: `w`/`h` orientadas y bordes en esa misma orientación. */
+export interface PiezaOrientada {
+  w: number
+  h: number
+  bordes: Partial<Record<Lado, string | null>>
+}
+
+/** Metros de cinta de un conjunto de piezas colocadas (de una hoja o de una venta). */
+export function cintaDePiezas(piezas: readonly PiezaOrientada[]): MetrosCinta {
+  return calcularMetrosCinta(
+    piezas.map((pieza) => ({
+      largo: pieza.w,
+      ancho: pieza.h,
+      cantidad: 1,
+      bordes: bordesAOptimizador({
+        sup: pieza.bordes.sup ?? null,
+        inf: pieza.bordes.inf ?? null,
+        izq: pieza.bordes.izq ?? null,
+        der: pieza.bordes.der ?? null,
+      }),
+    })),
+  )
+}
+
+export function cintaDeSecciones(secciones: readonly SeccionEsquema[]): MetrosCinta {
+  return cintaDePiezas(secciones.flatMap((s) => s.hojas.flatMap((hoja) => hoja.piezas)))
+}
+
+/** Costo de un conjunto de hojas en medias (entera = 2, media = 1). */
+export function mediasDeHojas(hojas: ReadonlyArray<{ tipo: TipoHoja }>): number {
+  return hojas.reduce((total, hoja) => total + (hoja.tipo === 'ENTERA' ? 2 : 1), 0)
+}
+
+/**
+ * Une las secciones de varios esquemas en el que se persiste, fijando en cada
+ * una la sierra y el refilado con que se calculó.
+ */
+export function combinarEsquemas(esquemas: readonly EsquemaCorte[]): EsquemaCorte | null {
+  const base = esquemas[0]
+  if (!base) return null
+  const secciones = esquemas.flatMap((esquema) =>
+    esquema.secciones.map((seccion) => ({
+      ...seccion,
+      kerf_mm: seccion.kerf_mm ?? esquema.kerf_mm,
+      refilado_mm: seccion.refilado_mm ?? esquema.refilado_mm,
+    })),
+  )
+  return {
+    version: ESQUEMA_VERSION,
+    kerf_mm: base.kerf_mm,
+    refilado_mm: base.refilado_mm,
+    modo: base.modo,
+    secciones,
+    cinta: cintaAEsquema(cintaDeSecciones(secciones)),
+  }
+}
 
 /**
  * Medidas de la hoja entera con la que hay que reoptimizar una sección. Las
