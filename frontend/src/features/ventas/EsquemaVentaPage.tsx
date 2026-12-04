@@ -36,8 +36,8 @@ export function EsquemaVentaPage() {
         material: editor.material,
         hojaLargoMm: (hojaEntera ?? material).largo_mm,
         hojaAnchoMm: (hojaEntera ?? material).ancho_mm,
-        kerf: editor.esquema.kerf_mm,
-        refiladoMm: editor.esquema.refilado_mm,
+        kerf: seccion.kerf_mm ?? editor.esquema.kerf_mm,
+        refiladoMm: seccion.refilado_mm ?? editor.esquema.refilado_mm,
         modoCorte: editor.esquema.modo,
       })
       if (piezas.length > 0) {

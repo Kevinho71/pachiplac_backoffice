@@ -1,7 +1,6 @@
 import {
   aDecimal,
-  bordesAOptimizador,
-  calcularMetrosCinta,
+  cintaDeSecciones,
   comparar,
   dinero,
   redondear,
@@ -9,6 +8,7 @@ import {
   sumar,
   type Dinero,
   type EsquemaCorte,
+  mediasDeHojas,
   type MetrosCinta,
 } from '@pachiplac/shared'
 
@@ -46,20 +46,7 @@ export function totalDeItems(items: ReadonlyArray<{ cantidad: Dinero; precio_uni
  * el backend recalcula al guardar (regla de coherencia de la sección 8).
  */
 export function calcularCintaDeEsquema(esquema: EsquemaCorte | null | undefined): MetrosCinta {
-  if (!esquema) return { total: 0, porColor: {} }
-
-  const piezas = esquema.secciones.flatMap((seccion) =>
-    seccion.hojas.flatMap((hoja) =>
-      hoja.piezas.map((pieza) => ({
-        largo: pieza.w,
-        ancho: pieza.h,
-        cantidad: 1,
-        bordes: bordesAOptimizador(pieza.bordes),
-      })),
-    ),
-  )
-
-  return calcularMetrosCinta(piezas)
+  return cintaDeSecciones(esquema?.secciones ?? [])
 }
 
 /** Devuelve el esquema con la cinta recalculada (instantánea coherente). */
@@ -76,7 +63,7 @@ export function esquemaCanonico(esquema: EsquemaCorte): EsquemaCorte {
 
 /** Costo de una sección en medias hojas (entera = 2, media = 1). */
 export function totalMediasDeSeccion(seccion: EsquemaCorte['secciones'][number]): number {
-  return seccion.hojas.reduce((total, hoja) => total + (hoja.tipo === 'ENTERA' ? 2 : 1), 0)
+  return mediasDeHojas(seccion.hojas)
 }
 
 /** Regla R10: el corte se autoriza si `saldo <= monto_total × 0,5`. */
