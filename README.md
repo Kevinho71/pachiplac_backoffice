@@ -44,6 +44,7 @@ Comandos disponibles:
 | Comando | Qué hace |
 |---|---|
 | `pnpm test` | Pruebas de todos los paquetes (Vitest) |
+| `pnpm test:integration` | Pruebas contra PostgreSQL (recrea la base local `pachiplac_test`) |
 | `pnpm test:watch` | Vitest en modo watch |
 | `pnpm test:coverage` | Cobertura con V8 |
 | `pnpm typecheck` | TypeScript estricto en todo el workspace |
