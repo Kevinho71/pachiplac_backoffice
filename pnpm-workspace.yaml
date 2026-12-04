@@ -3,6 +3,14 @@ packages:
   - 'frontend'
   - 'packages/*'
 
+# Versiones mínimas por avisos de seguridad en dependencias transitivas.
+# Quitar cada línea cuando el paquete que la arrastra ya pida la versión corregida.
+overrides:
+  'cross-spawn@>=7.0.0 <7.1.0': ^7.1.0
+  'effect@<3.22.1': ^3.22.1
+  'minimatch@>=11.0.0 <11.0.8': ^11.0.8
+  'terser@>=5.0.0 <5.51.3': ^5.51.3
+
 auditConfig:
   ignoreGhsas:
     - GHSA-mrhx-c7xc-m3w5

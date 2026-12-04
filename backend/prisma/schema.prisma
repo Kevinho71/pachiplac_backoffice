@@ -3,10 +3,13 @@
 // Modelo Prisma, fiel a la sección 7 de la especificación.
 //
 // Notas:
-// - Las columnas generadas (`compras.costo_unitario`, `venta_items.subtotal`)
-//   y las vistas (`precio_vigente`, `stock`, `ventas_resumen`) NO se modelan
+// - Las vistas (`precio_vigente`, `stock`, `ventas_resumen`) NO se modelan
 //   aquí: se agregan a mano en `migrations/*/migration.sql` (sección 9.6) y se
 //   leen en runtime con `$queryRaw`.
+// - Las columnas generadas (`compras.costo_unitario`, `venta_items.subtotal`)
+//   se declaran como opcionales con `@default(dbgenerated())` solo para que
+//   Prisma no proponga borrarlas. Las calcula la base: nunca se escriben. Su
+//   expresión vive en la migración.
 // - Los CHECK que Prisma no expresa (`saldo <= monto_total`, etc.) también van
 //   en la migración.
 // =====================================================================
@@ -158,6 +161,8 @@ model Compra {
   fecha      DateTime @default(dbgenerated("current_date")) @map("fecha") @db.Date
   cantidad   Int
   costoTotal Decimal  @map("costo_total") @db.Decimal(10, 2)
+  /// Columna generada: solo lectura.
+  costoUnitario Decimal? @default(dbgenerated()) @map("costo_unitario") @db.Decimal(10, 2)
 
   sucursal Sucursal @relation(fields: [sucursalId], references: [id])
   producto Producto @relation(fields: [productoId], references: [id])
@@ -210,6 +215,8 @@ model VentaItem {
   productoId     Int     @map("producto_id")
   cantidad       Decimal @db.Decimal(10, 2)
   precioUnitario Decimal @map("precio_unitario") @db.Decimal(10, 2)
+  /// Columna generada: solo lectura.
+  subtotal       Decimal? @default(dbgenerated()) @db.Decimal(10, 2)
 
   venta    Venta    @relation(fields: [ordenVenta], references: [ordenVenta], onDelete: Cascade)
   producto Producto @relation(fields: [productoId], references: [id])

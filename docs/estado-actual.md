@@ -10,6 +10,7 @@ Línea base: 126 pruebas en 19 archivos, `typecheck` y `lint` sin errores.
 | [`../README.md`](../README.md) | Vigente: puesta en marcha y convenciones |
 | [`especificaciones.md`](especificaciones.md) | Vigente: reglas de negocio y diseño |
 | `estado-actual.md` | Vigente: estado, defectos y plan |
+| [`motor-de-corte.md`](motor-de-corte.md) | Vigente: falencias y observaciones del motor |
 | [`deprecated/`](deprecated/) | Reemplazados; solo como historial |
 
 ## Estado por fase
@@ -72,17 +73,15 @@ incluían piezas que no caben.
 
 - Las pantallas de venta en un navegador.
 - El orden de los cortes no lo revisó todavía quien opera la sierra.
-- La migración en producción: hay que ejecutar `prisma migrate deploy` **antes** de desplegar; el
-  flujo de despliegue no lo hace.
+- El flujo de despliegue ejecuta `prisma migrate deploy` antes de publicar la imagen, pero no se
+  ha corrido nunca. Necesita el secreto `DATABASE_URL` en el entorno `production` y que RDS
+  acepte conexiones desde el runner.
 
 ## Pendiente
 
-- `schema.prisma` no declara las columnas generadas `costo_unitario` y `subtotal`:
-  `prisma migrate dev` propone **borrarlas**. Revisar siempre el SQL generado.
-- `DOS_ETAPAS` gasta bastante más material que `GUILLOTINA_LIBRE` (398 contra 239 medias en 80
-  pedidos aleatorios de medidas variadas; 299 contra 264 con anchos repetidos) porque cada tira
-  admite un solo ancho. Admitir anchos distintos exige un corte más por pieza: decidirlo con quien
-  corta.
+- Quedan avisos moderados de `pnpm audit` (`minimatch` 10 y `glob` 11) sin versión corregida
+  dentro de su versión mayor; no bloquean el CI.
+- Falencias del motor de corte: ver [`motor-de-corte.md`](motor-de-corte.md).
 - Las pruebas de integración no corren en CI.
 - Reemplazar los fixtures por trabajos reales del dueño.
 - Mover piezas entre hojas y fijar posiciones.

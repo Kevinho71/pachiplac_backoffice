@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 import { Client } from 'pg'
@@ -119,6 +120,27 @@ describe('migración de la cinta colocada', () => {
       await cliente.query('DROP SCHEMA IF EXISTS previo CASCADE')
       await cliente.end()
     }
+  })
+})
+
+describe('esquema de Prisma', () => {
+  it('coincide con las migraciones (migrate dev no propone cambios)', () => {
+    const sql = execSync(
+      'npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script',
+      { cwd: DIR_BACKEND, env: process.env, encoding: 'utf8', stdio: 'pipe' },
+    )
+
+    expect(sql).toContain('This is an empty migration')
+  })
+
+  it('deja que la base calcule el costo unitario de una compra', async () => {
+    const compra = await prisma.compra.create({
+      data: { sucursalId: sucursal, productoId: lamina, cantidad: 4, costoTotal: '100.00' },
+    })
+
+    expect(compra.costoUnitario?.toFixed(2)).toBe('25.00')
+    // Otras pruebas miran el stock de esta lámina.
+    await prisma.compra.delete({ where: { id: compra.id } })
   })
 })
 
