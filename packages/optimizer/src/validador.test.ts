@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { validarHoja, type Corte, type HojaResultado, type PiezaColocada } from './index'
 
 function colocada(idPieza: string, x: number, y: number, w: number, h: number): PiezaColocada {
-  return { idPieza, x, y, w, h, rotada: false, bordes: {} }
+  return { idPieza, x, y, w, h, rotada: false, puedeRotar: true, bordes: {} }
 }
 
 function hoja(
@@ -26,9 +26,21 @@ describe('validarHoja', () => {
   it('acepta dos piezas con espacio de sierra y su secuencia de cortes', () => {
     const esquema = hoja(
       [colocada('a', 0, 0, 400, 400), colocada('b', 404, 0, 400, 400)],
-      [{ n: 1, orientacion: 'V', posicion: 402, desde: 0, hasta: 1000 }],
+      [
+        { n: 1, orientacion: 'H', posicion: 402, desde: 0, hasta: 1000 },
+        { n: 2, orientacion: 'V', posicion: 806, desde: 0, hasta: 402 },
+        { n: 3, orientacion: 'V', posicion: 402, desde: 0, hasta: 402 },
+      ],
     )
     expect(validarHoja(esquema, { kerf: 4 })).toEqual({ valido: true, errores: [] })
+  })
+
+  it('detecta una pieza que queda unida a un sobrante', () => {
+    const esquema = hoja(
+      [colocada('a', 0, 0, 400, 400), colocada('b', 404, 0, 400, 400)],
+      [{ n: 1, orientacion: 'V', posicion: 402, desde: 0, hasta: 1000 }],
+    )
+    expect(validarHoja(esquema, { kerf: 4 }).errores.join(' ')).toMatch(/sobrante/)
   })
 
   it('detecta piezas solapadas', () => {

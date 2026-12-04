@@ -5,10 +5,13 @@ import {
   bordesDesdeOptimizador,
   calcularMetrosCinta,
   cintaAEsquema,
+  hojaEnteraDeSeccion,
   rotarBordes,
   type EsquemaCorte,
   type HojaEsquema,
   type Lado,
+  type MedidasHoja,
+  type SeccionEsquema,
 } from '@pachiplac/shared'
 import type { HojaResultado, ResultadoOptimizacion } from '@pachiplac/optimizer'
 
@@ -37,6 +40,11 @@ export function construirEsquemaDeSeccion(
     secciones: [
       {
         producto_id: productoId,
+        // Mismo redondeo con el que el editor entrega la hoja al optimizador.
+        hoja_entera: {
+          largo_mm: Math.round(opciones.hojaLargoMm),
+          ancho_mm: Math.round(opciones.hojaAnchoMm),
+        },
         hojas: resultado.hojas.map((hoja) => ({
           tipo: hoja.tipo,
           largo_mm: hoja.largo,
@@ -49,6 +57,7 @@ export function construirEsquemaDeSeccion(
             w: pieza.w,
             h: pieza.h,
             rotada: pieza.rotada,
+            puede_rotar: pieza.puedeRotar,
             bordes: bordesDesdeOptimizador(pieza.bordes),
           })),
           cortes: hoja.cortes,
@@ -64,10 +73,10 @@ export function construirEsquemaDeSeccion(
  * agrupa por `id`; si estaba rotada se deshace la rotación (dimensiones y
  * bordes) para volver a la orientación original del dueño.
  */
-export function reconstruirPiezasDeEsquema(esquema: EsquemaCorte): PiezaEditor[] {
+function reconstruirPiezas(secciones: readonly SeccionEsquema[]): PiezaEditor[] {
   const porId = new Map<string, PiezaEditor>()
 
-  for (const seccion of esquema.secciones) {
+  for (const seccion of secciones) {
     for (const hoja of seccion.hojas) {
       for (const pieza of hoja.piezas) {
         const bordes = pieza.rotada
@@ -84,7 +93,8 @@ export function reconstruirPiezasDeEsquema(esquema: EsquemaCorte): PiezaEditor[]
           largo: pieza.rotada ? pieza.h : pieza.w,
           ancho: pieza.rotada ? pieza.w : pieza.h,
           cantidad: 1,
-          puedeRotar: true,
+          // La versión 1 no lo guardaba.
+          puedeRotar: pieza.puede_rotar ?? true,
           bordes: bordesEditor(bordes),
         })
       }
@@ -92,6 +102,15 @@ export function reconstruirPiezasDeEsquema(esquema: EsquemaCorte): PiezaEditor[]
   }
 
   return [...porId.values()]
+}
+
+/** Piezas y hoja entera con las que se vuelve a editar una sección guardada. */
+export function reabrirSeccion(seccion: SeccionEsquema, material?: MedidasHoja) {
+  return {
+    piezas: reconstruirPiezas([seccion]),
+    // `null` solo en una sección sin hojas y sin material.
+    hojaEntera: hojaEnteraDeSeccion(seccion, material),
+  }
 }
 
 /** Suma las secciones de una venta en un único JSON (el que se persiste). */
@@ -139,6 +158,7 @@ export function hojaEsquemaParaSvg(hoja: HojaEsquema): HojaResultado {
       w: pieza.w,
       h: pieza.h,
       rotada: pieza.rotada,
+      puedeRotar: pieza.puede_rotar ?? true,
       bordes: bordesAOptimizador(pieza.bordes),
     })),
     cortes: hoja.cortes,

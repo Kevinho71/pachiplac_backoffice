@@ -136,11 +136,80 @@ export function esGuillotinable(
   )
 }
 
+/** Lados de un sub-tablero que ya fueron cortados (el resto es borde de hoja). */
+interface LadosCortados {
+  izq: boolean
+  der: boolean
+  sup: boolean
+  inf: boolean
+}
+
+interface Recorte {
+  lado: keyof LadosCortados
+  orientacion: 'V' | 'H'
+  posicion: number
+  area: number
+}
+
+/**
+ * Busca el sobrante más grande que todavía está unido al grupo de piezas. Junto a
+ * un corte ya hecho queda medio kerf de separación; junto al borde de la hoja no
+ * debe quedar nada.
+ */
+function mayorRecorte(
+  region: RectPos,
+  piezas: readonly RectPos[],
+  cortados: LadosCortados,
+  kerf: number,
+): Recorte | null {
+  const mitad = kerf / 2
+  const minX = Math.min(...piezas.map((p) => p.x))
+  const minY = Math.min(...piezas.map((p) => p.y))
+  const maxX = Math.max(...piezas.map((p) => p.x + p.w))
+  const maxY = Math.max(...piezas.map((p) => p.y + p.h))
+
+  const lados = [
+    ['der', 'V', region.x + region.w - maxX, maxX + mitad, region.h],
+    ['inf', 'H', region.y + region.h - maxY, maxY + mitad, region.w],
+    ['izq', 'V', minX - region.x, minX - mitad, region.h],
+    ['sup', 'H', minY - region.y, minY - mitad, region.w],
+  ] as const
+
+  let mejor: Recorte | null = null
+  for (const [lado, orientacion, hueco, posicion, extension] of lados) {
+    if (hueco <= (cortados[lado] ? mitad : 0) + EPS) continue
+    const area = hueco * extension
+    if (!mejor || area > mejor.area) mejor = { lado, orientacion, posicion, area }
+  }
+  return mejor
+}
+
+/** Sub-tablero que queda con las piezas después de un recorte. */
+function recortar(region: RectPos, { lado, posicion }: Recorte): RectPos {
+  const finX = region.x + region.w
+  const finY = region.y + region.h
+  // La línea central puede caer fuera de la hoja si el sobrante es menor que el kerf.
+  switch (lado) {
+    case 'der':
+      return { ...region, w: Math.min(posicion, finX) - region.x }
+    case 'inf':
+      return { ...region, h: Math.min(posicion, finY) - region.y }
+    case 'izq': {
+      const x = Math.max(posicion, region.x)
+      return { ...region, x, w: finX - x }
+    }
+    case 'sup': {
+      const y = Math.max(posicion, region.y)
+      return { ...region, y, h: finY - y }
+    }
+  }
+}
+
 /**
  * Genera la secuencia numerada de cortes a partir de las piezas ya ubicadas.
- * En cada paso se elige un corte que divida el rectángulo actual en dos, de
- * modo que la secuencia sea ejecutable en la sierra de panel (cada corte va de
- * lado a lado del sub-tablero que se está cortando).
+ * En cada sub-tablero primero se recorta el sobrante y luego se separan los
+ * grupos de piezas, de modo que cada pieza termina a su medida y cada corte va
+ * de lado a lado del sub-tablero que se está cortando.
  */
 export function generarCortes(
   piezas: readonly RectPos[],
@@ -148,28 +217,48 @@ export function generarCortes(
   kerf: number,
 ): Corte[] {
   const cortes: Corte[] = []
-  let contador = 1
-  const region: RectPos = { x: 0, y: 0, w: usable.w, h: usable.h }
 
-  const recorrer = (actual: RectPos, grupo: readonly RectPos[]): void => {
-    if (grupo.length <= 1) return
-    const division = buscarDivision(actual, grupo, kerf)
+  const anotar = (region: RectPos, orientacion: 'V' | 'H', posicion: number): void => {
+    cortes.push({
+      n: cortes.length + 1,
+      orientacion,
+      posicion,
+      desde: orientacion === 'V' ? region.y : region.x,
+      hasta: orientacion === 'V' ? region.y + region.h : region.x + region.w,
+    })
+  }
+
+  const recorrer = (inicial: RectPos, grupo: readonly RectPos[], previos: LadosCortados): void => {
+    if (grupo.length === 0) return
+
+    let region = inicial
+    const cortados = { ...previos }
+    let recorte = mayorRecorte(region, grupo, cortados, kerf)
+    while (recorte) {
+      anotar(region, recorte.orientacion, recorte.posicion)
+      region = recortar(region, recorte)
+      cortados[recorte.lado] = true
+      recorte = mayorRecorte(region, grupo, cortados, kerf)
+    }
+
+    if (grupo.length === 1) return
+    const division = buscarDivision(region, grupo, kerf)
     if (!division) {
       throw new Error(
         'El conjunto de piezas no es guillotinable: no existe un corte que lo divida sin atravesar una pieza',
       )
     }
-    cortes.push({
-      n: contador++,
-      orientacion: division.orientacion,
-      posicion: division.posicion,
-      desde: division.desde,
-      hasta: division.hasta,
-    })
-    recorrer(division.a, division.piezasA)
-    recorrer(division.b, division.piezasB)
+    anotar(region, division.orientacion, division.posicion)
+    const vertical = division.orientacion === 'V'
+    recorrer(division.a, division.piezasA, { ...cortados, [vertical ? 'der' : 'inf']: true })
+    recorrer(division.b, division.piezasB, { ...cortados, [vertical ? 'izq' : 'sup']: true })
   }
 
-  recorrer(region, piezas)
+  recorrer({ x: 0, y: 0, w: usable.w, h: usable.h }, piezas, {
+    izq: false,
+    der: false,
+    sup: false,
+    inf: false,
+  })
   return cortes
 }
