@@ -77,3 +77,58 @@ describe('kerf con decimales', () => {
     },
   )
 })
+
+describe('piezas grandes', () => {
+  const grandes = fc
+    .array(
+      fc.record({
+        largo: fc.integer({ min: 50, max: 2740 }),
+        ancho: fc.integer({ min: 50, max: 1800 }),
+        cantidad: fc.integer({ min: 1, max: 5 }),
+        puedeRotar: fc.boolean(),
+      }),
+      { minLength: 1, maxLength: 6 },
+    )
+    .map((filas): PiezaEntrada[] => filas.map((f, i) => ({ ...f, id: `p${i}`, bordes: {} })))
+
+  it('dos etapas no falla cuando una tira posible no entra en ninguna hoja', () => {
+    const resultado = optimizar(
+      [{ id: 'a', largo: 2000, ancho: 500, cantidad: 5, puedeRotar: true, bordes: {} }],
+      HOJA,
+      { modoCorte: 'DOS_ETAPAS', primerCorte: 'HORIZONTAL' },
+    )
+
+    expect(resultado.hojas.flatMap((hoja) => hoja.piezas)).toHaveLength(5)
+  })
+
+  it.each(['VERTICAL', 'HORIZONTAL', 'AUTO'] satisfies PrimerCorte[])(
+    'dos etapas coloca o descarta cada pieza (%s)',
+    (primerCorte) => {
+      fc.assert(
+        fc.property(grandes, (piezas) => {
+          const resultado = optimizar(piezas, HOJA, { modoCorte: 'DOS_ETAPAS', primerCorte })
+          const pedidas = piezas.filter((p) => !resultado.noCaben.includes(p.id))
+          expect(resultado.hojas.flatMap((hoja) => hoja.piezas)).toHaveLength(
+            pedidas.reduce((total, p) => total + p.cantidad, 0),
+          )
+        }),
+        { numRuns: 150 },
+      )
+    },
+  )
+})
+
+describe('cinta de piezas que no caben', () => {
+  it('no se cuenta en los metros', () => {
+    const resultado = optimizar(
+      [
+        { id: 'a', largo: 800, ancho: 400, cantidad: 1, puedeRotar: false, bordes: { sup: 'B' } },
+        { id: 'z', largo: 5000, ancho: 400, cantidad: 1, puedeRotar: false, bordes: { sup: 'B' } },
+      ],
+      HOJA,
+    )
+
+    expect(resultado.noCaben).toEqual(['z'])
+    expect(resultado.metrosCinta).toEqual({ total: 0.8, porColor: { B: 0.8 } })
+  })
+})

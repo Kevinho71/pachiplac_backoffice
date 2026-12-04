@@ -33,7 +33,11 @@ function anchosCandidatos(pieza: PiezaEntrada): number[] {
  * separa tiras que recorren toda la hoja y el segundo corte parte cada tira en
  * piezas, por eso todas las piezas de una tira comparten el ancho.
  */
-function construirTiras(instancias: readonly Instancia[], kerf: number, alturaMax: number): Tira[] {
+function construirTiras(
+  instancias: readonly Instancia[],
+  kerf: number,
+  tipos: readonly TipoResuelto[],
+): Tira[] | null {
   const pendientes = new Set(instancias.map((i) => i.key))
   const tiras: Tira[] = []
 
@@ -45,6 +49,11 @@ function construirTiras(instancias: readonly Instancia[], kerf: number, alturaMa
     let mejor: { tira: Tira; area: number } | null = null
 
     for (const ancho of anchosCandidatos(primera.pieza)) {
+      // El largo de la tira lo limita la hoja más larga que admita ese ancho.
+      const alturaMax = Math.max(
+        0,
+        ...tipos.filter((t) => ancho <= t.usable.w + EPS).map((t) => t.usable.h),
+      )
       const items: ItemTira[] = []
       let altoUsado = 0
 
@@ -63,11 +72,8 @@ function construirTiras(instancias: readonly Instancia[], kerf: number, alturaMa
       if (!mejor || area > mejor.area) mejor = { tira: { ancho, items }, area }
     }
 
-    if (!mejor) {
-      // No debería ocurrir: las piezas que no caben se filtran antes.
-      pendientes.delete(primeraClave)
-      continue
-    }
+    // La pieza no entra en ninguno de estos tipos de hoja: el intento no sirve.
+    if (!mejor) return null
 
     for (const item of mejor.tira.items) pendientes.delete(item.inst.key)
     tiras.push(mejor.tira)
@@ -103,8 +109,8 @@ function empaquetarVertical(
   tipos: readonly TipoResuelto[],
   opts: OpcionesResueltas,
 ): Plan[] | null {
-  const alturaMax = Math.max(...tipos.map((t) => t.usable.h))
-  const tiras = construirTiras(instancias, opts.kerf, alturaMax)
+  const tiras = construirTiras(instancias, opts.kerf, tipos)
+  if (!tiras) return null
   const planes: Plan[] = []
   let actual: Plan | null = null
   let cursor = 0
