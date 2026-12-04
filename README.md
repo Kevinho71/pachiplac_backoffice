@@ -1,9 +1,9 @@
 # PACHIPLAC
 
 Sistema de corte, ventas e inventario para melaminas y venestas.
-Documentación de referencia: [`FASES.md`](FASES.md) (plan de fases) y
-[`sistema-melaminas-especificacion.md`](sistema-melaminas-especificacion.md)
-(especificación funcional y técnica completa).
+Documentación de referencia: [`docs/especificaciones.md`](docs/especificaciones.md)
+(especificación funcional y técnica) y [`docs/estado-actual.md`](docs/estado-actual.md)
+(estado, defectos conocidos y plan de refactorización).
 
 ## Estado
 
@@ -13,7 +13,10 @@ Documentación de referencia: [`FASES.md`](FASES.md) (plan de fases) y
 | 1 — Optimizador de cortes | **Completada**: `packages/optimizer` con algoritmo, validador, secuencia de cortes y metros de cinta, cubierto con Vitest + fast-check. Pendiente: reemplazar los fixtures provisionales por trabajos reales del dueño. |
 | 2 — Editor de esquema | **Completada**: tabla de piezas, cinta por lado, hoja editable, optimizador en Web Worker, dibujo SVG con cortes numerados e impresión. Pendiente: mover piezas entre hojas y fijar posiciones (requiere extender el optimizador). |
 | 3 — Catálogo, precios e inventario | **Completada**: login + selector de sucursal, CRUD de productos/láminas, historial de precios, compras y stock por sucursal, con aislamiento multitenant. |
-| 4 en adelante | Pendiente. |
+| 4 — Ventas | Implementada: clientes, ventas con esquema, saldo e impresión. Con [defectos conocidos](docs/estado-actual.md#defectos). |
+| 5 — Ingresos extra | Implementada. |
+| 6 — PWA, CI y AWS | PWA y CI listos; falta ejecutar el despliegue. |
+| 7 — Importación por foto | Pendiente. |
 
 ## Requisitos
 
@@ -81,6 +84,7 @@ frontend/             # React 18 + Vite (editor de cortes)
 packages/
   shared/             # cinta de canto, dinero, DTOs zod y tipos compartidos
   optimizer/          # optimizador guillotina, validador y secuencia de cortes
+docs/                 # especificación, estado actual y documentos deprecados
 .agents/              # skills del proyecto + manifiesto
 docker-compose.yml
 pnpm-workspace.yaml
